@@ -1,3 +1,32 @@
+async function callWithRetry<T>(
+  fn: () => Promise<T>,
+  retries = 3,
+  delay = 800
+): Promise<T> {
+
+  try {
+    return await fn();
+  } catch (e: any) {
+
+    const msg = e?.message || "";
+
+    // Gemini overload / temporary failure
+    if (
+      retries > 0 &&
+      (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("overloaded"))
+    ) {
+      await new Promise(r => setTimeout(r, delay));
+      return callWithRetry(fn, retries - 1, delay * 2);
+    }
+
+    throw e;
+  }
+}
+
+export const config = {
+  runtime: "nodejs"
+};
+
 import { GoogleGenAI } from "@google/genai";
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
@@ -33,7 +62,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }`;
 
     const response = await ai.models.generateContent({
-      model: modelName || "gemini-3-flash-preview",
+      model: modelName || "gemini-1.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
