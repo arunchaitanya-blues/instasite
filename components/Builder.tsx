@@ -36,6 +36,13 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
     }
   }, []);
 
+  // Ensure Pro Mode is disabled if locked
+  useEffect(() => {
+    if (!isProUnlocked && isProMode) {
+      setIsProMode(false);
+    }
+  }, [isProUnlocked]);
+
   const toggleListening = () => {
     if (isListening) {
       recognitionRef.current?.stop();
@@ -45,10 +52,30 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
     }
   };
 
+  const handleProToggle = () => {
+    if (isProMode) {
+      setIsProMode(false);
+      return;
+    }
+
+    if (!isProUnlocked) {
+      if (window.confirm("🔒 Unlock Professional Intelligence?\n\nEnhanced Reasoning uses Gemini 1.5 Pro for superior layout architecture and copy generation.\n\nUpgrade now?")) {
+        onUnlockPro();
+        // Optimistically enable it, though useEffect will confirm it once prop updates
+        setIsProMode(true);
+      }
+      return;
+    }
+
+    setIsProMode(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userInput.trim()) return;
-    onBuild(userInput, isProMode ? 'gemini-3-pro-preview' : 'gemini-3-flash-preview');
+    // Security check: only allow Pro model if unlocked
+    const model = (isProMode && isProUnlocked) ? 'gemini-3-pro-preview' : 'gemini-3-flash-preview';
+    onBuild(userInput, model);
   };
 
   return (
@@ -114,10 +141,15 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
       <div className="mt-12 flex flex-col sm:flex-row items-center justify-center gap-6 px-6">
         <button
           type="button"
-          onClick={() => setIsProMode(!isProMode)}
-          className={`flex items-center gap-3 px-6 py-3 rounded-2xl transition-all border shadow-sm ${isProMode ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-slate-100 text-slate-400'}`}
+          onClick={handleProToggle}
+          className={`flex items-center gap-3 px-6 py-3 rounded-2xl transition-all border shadow-sm ${isProMode ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-slate-100 text-slate-400 hover:border-blue-200'}`}
         >
-          <span className="text-[10px] font-black uppercase tracking-widest">Enhanced Reasoning</span>
+          <div className="flex flex-col items-start text-left">
+            <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
+              Enhanced Reasoning
+              {!isProUnlocked && <span className="bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded text-[8px] border border-slate-200 flex items-center gap-1">🔒 PRO</span>}
+            </span>
+          </div>
           <div className={`w-10 h-5 rounded-full relative transition-colors ${isProMode ? 'bg-indigo-600' : 'bg-slate-200'}`}>
             <div className={`absolute top-1 w-3 h-3 bg-white rounded-full transition-all ${isProMode ? 'left-6' : 'left-1'}`}></div>
           </div>
