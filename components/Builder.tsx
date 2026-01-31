@@ -11,15 +11,18 @@ interface BuilderProps {
 
 const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, onUnlockPro }) => {
   const [userInput, setUserInput] = useState('');
-  const [isProMode, setIsProMode] = useState(dbService.isProUnlocked());
+  const [isProMode, setIsProMode] = useState(false); // Forced to false
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isListening, setIsListening] = useState(false);
   
   const recognitionRef = useRef<any>(null);
 
+  // FEATURE FLAG: Set to true to disable Pro mode while in development
+  const IS_PRO_DEVELOPING = true;
+
   useEffect(() => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitRecognition;
     if (SpeechRecognition) {
       recognitionRef.current = new SpeechRecognition();
       recognitionRef.current.continuous = true;
@@ -55,6 +58,11 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
   ];
 
   const handleProToggle = () => {
+    if (IS_PRO_DEVELOPING) {
+      alert("The Pro Engine is currently in development and will be available soon!");
+      return;
+    }
+    
     if (!dbService.isProUnlocked()) {
       setShowUpgradeModal(true);
     } else {
@@ -76,14 +84,14 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userInput.trim()) return;
-    // Using gemini-3-flash-preview as default 'Lite' engine for better instruction following
-    const model = isProMode ? 'gemini-3-pro-preview' : 'gemini-3-flash-preview';
+    // Always use Lite Engine (Flash) while Pro is developing
+    const model = 'gemini-3-flash-preview';
     onBuild(userInput, model);
   };
 
   return (
     <div className="max-w-4xl mx-auto py-20 px-6 animate-in fade-in slide-in-from-top-4 duration-1000">
-      {showUpgradeModal && (
+      {showUpgradeModal && !IS_PRO_DEVELOPING && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
           <div className="bg-white rounded-[3rem] shadow-2xl max-w-lg w-full p-10 overflow-hidden relative border border-white/20">
             <div className="absolute top-0 right-0 p-8">
@@ -162,14 +170,15 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
           <button 
             type="button"
             onClick={handleProToggle}
-            className={`px-6 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2 relative ${isProMode ? 'bg-indigo-600 shadow-md text-white' : 'text-slate-400 hover:text-slate-600'}`}
+            className={`px-6 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2 relative ${isProMode ? 'bg-indigo-600 shadow-md text-white' : 'text-slate-300 bg-slate-200/50 cursor-not-allowed opacity-60'}`}
           >
-            {(!dbService.isProUnlocked()) && (
-              <svg className="w-3 h-3 text-slate-400" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />
-              </svg>
+            <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />
+            </svg>
+            Pro Engine
+            {IS_PRO_DEVELOPING && (
+              <span className="absolute -top-3 -right-2 bg-slate-800 text-[8px] text-white px-2 py-0.5 rounded-full font-black">DEVELOPING</span>
             )}
-            Pro Engine (Ultra)
           </button>
         </div>
       </div>
