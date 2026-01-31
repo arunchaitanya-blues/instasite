@@ -22,6 +22,7 @@ const App: React.FC = () => {
   const [isProUnlocked, setIsProUnlocked] = useState(dbService.isProUnlocked());
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [history, setHistory] = useState<WebsiteData[]>([]);
 
   const loadingSteps = [
     "Optimizing brand logic...",
@@ -50,10 +51,16 @@ const App: React.FC = () => {
     }
   };
 
+  const loadHistory = async () => {
+    const projects = await dbService.getProjects();
+    setHistory(projects.slice(0, 5));
+  };
+
   useEffect(() => {
     const init = async () => {
       const currentUser = await dbService.getCurrentUser();
       setUser(currentUser);
+      await loadHistory();
       await handleRoute();
       setIsInitialLoading(false);
     };
@@ -68,6 +75,8 @@ const App: React.FC = () => {
       setElapsedSeconds(0);
       stepInterval = setInterval(() => setLoadingStep(s => s < loadingSteps.length - 1 ? s + 1 : s), 2000); 
       timerInterval = setInterval(() => setElapsedSeconds(prev => prev + 1), 1000);
+    } else {
+      setLoadingStep(0);
     }
     return () => { clearInterval(stepInterval); clearInterval(timerInterval); };
   }, [status]);
@@ -95,6 +104,7 @@ const App: React.FC = () => {
       };
 
       await dbService.saveProject(project);
+      await loadHistory();
       window.location.hash = `#/project/${projectId}`;
     } catch (err: any) {
       console.error("Build failed:", err);
@@ -178,6 +188,24 @@ const App: React.FC = () => {
               </button>
             </div>
           )}
+
+          {!isSidebarMinimized && history.length > 0 && (
+            <div className="mt-8 animate-in fade-in slide-in-from-bottom-4">
+              <p className="px-6 text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Recent History</p>
+              <div className="space-y-1">
+                {history.map(project => (
+                  <button
+                    key={project.id}
+                    onClick={() => window.location.hash = `#/project/${project.id}`}
+                    className="w-full text-left px-6 py-3 hover:bg-slate-50 transition-colors flex items-center gap-3 group"
+                  >
+                    <div className="w-2 h-2 rounded-full bg-slate-200 group-hover:bg-blue-500 transition-colors"></div>
+                    <span className="text-xs font-bold text-slate-600 truncate">{project.config.businessName}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="p-4 border-t border-slate-100 shrink-0 bg-white">
@@ -195,7 +223,6 @@ const App: React.FC = () => {
                   <p className="text-sm font-black text-slate-900 truncate">Login to Cloud Sync</p>
                 </div>
               )}
-              {!isSidebarMinimized && <div className="ml-auto w-2 h-2 rounded-full bg-blue-600 animate-pulse"></div>}
             </button>
           ) : (
             <div className="flex flex-col gap-2">
@@ -237,6 +264,14 @@ const App: React.FC = () => {
                  </div>
                </div>
                <h2 className="text-5xl font-black mb-6 uppercase tracking-tighter text-slate-900">Synthesis Active</h2>
+               <div className="max-w-md w-full mb-12">
+                 <div className="w-full h-1 bg-slate-200 rounded-full overflow-hidden">
+                   <div 
+                    className="h-full bg-indigo-600 transition-all duration-1000 ease-out shadow-[0_0_15px_rgba(79,70,229,0.5)]" 
+                    style={{ width: `${((loadingStep + 1) / loadingSteps.length) * 100}%` }}
+                   />
+                 </div>
+               </div>
                <div className="bg-white/70 backdrop-blur-xl px-10 py-5 rounded-[2.5rem] border border-white shadow-2xl flex items-center gap-4 animate-in slide-in-from-bottom-4">
                  <div className="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></div>
                  <p className="text-xl text-slate-700 font-bold">{loadingSteps[loadingStep]}</p>

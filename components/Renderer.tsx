@@ -436,7 +436,7 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
   return (
     <div 
       style={{ fontFamily: activeFont, touchAction: 'pan-y' }} 
-      className="w-full bg-white text-slate-900 min-h-full pb-20 overscroll-contain"
+      className="w-full bg-white text-slate-900 min-h-full pb-20 overscroll-contain relative"
     >
       <nav className="sticky top-0 z-50 p-4 lg:p-6 pointer-events-none">
         <div className={`max-w-7xl mx-auto px-6 lg:px-8 py-3 lg:py-4 flex justify-between items-center rounded-full pointer-events-auto bg-white/95 backdrop-blur-xl shadow-2xl border border-slate-100`}>
@@ -626,6 +626,34 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
           </div>
         </div>
       </footer>
+
+      {isEditing && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[200] animate-in slide-in-from-bottom-8">
+          <div className="bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-full p-2 flex items-center gap-2 shadow-2xl">
+            <div className="px-4 border-r border-white/10">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Theme</span>
+            </div>
+            {(['glass', 'bold', 'soft'] as const).map(style => (
+              <button
+                key={style}
+                onClick={() => onUpdate?.({ config: { ...config, aesthetic: style } })}
+                className={`px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${config.aesthetic === style ? 'bg-white text-slate-900 shadow-lg' : 'text-slate-400 hover:text-white'}`}
+              >
+                {style}
+              </button>
+            ))}
+            <div className="w-px h-6 bg-white/10 mx-2"></div>
+            {(['#6366f1', '#10b981', '#f43f5e', '#f59e0b'] as const).map(color => (
+              <button
+                key={color}
+                onClick={() => onUpdate?.({ config: { ...config, primaryColor: color } })}
+                className={`w-6 h-6 rounded-full border-2 transition-transform hover:scale-125 ${config.primaryColor === color ? 'border-white scale-110' : 'border-transparent'}`}
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
