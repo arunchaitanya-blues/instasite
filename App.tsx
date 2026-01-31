@@ -153,7 +153,7 @@ const App: React.FC = () => {
       )}
 
       <aside className={`fixed inset-y-0 left-0 z-[110] lg:relative lg:flex bg-white border-r border-slate-200 flex flex-col shrink-0 transition-all duration-300 ease-in-out shadow-sm ${isMobileMenuOpen ? 'translate-x-0 w-72' : '-translate-x-full lg:translate-x-0'} ${isSidebarMinimized ? 'lg:w-20' : 'lg:w-80'}`}>
-        <div className="p-6 lg:p-8 border-b border-slate-100 overflow-hidden">
+        <div className="p-6 lg:p-8 border-b border-slate-100 overflow-hidden shrink-0">
           <div className="flex items-center gap-4 font-black text-xl lg:text-2xl tracking-tighter text-slate-900 cursor-pointer" onClick={() => window.location.hash = ''}>
             <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xl shrink-0"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg></div>
             <span className={`uppercase whitespace-nowrap ${isSidebarMinimized ? 'lg:opacity-0 lg:w-0' : 'opacity-100 w-auto'}`}>INSTANTSITE</span>
@@ -176,6 +176,49 @@ const App: React.FC = () => {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
                 {!isSidebarMinimized && <span>Site Console</span>}
               </button>
+            </div>
+          )}
+        </div>
+
+        <div className="p-4 border-t border-slate-100 shrink-0 bg-white">
+          {!user ? (
+            <button 
+              onClick={() => setShowAuth(true)}
+              className="w-full group relative flex items-center gap-4 p-4 rounded-2xl bg-slate-50 hover:bg-blue-50 transition-all border border-slate-100 hover:border-blue-100"
+            >
+              <div className="w-10 h-10 rounded-full bg-slate-200 group-hover:bg-blue-600 flex items-center justify-center text-slate-500 group-hover:text-white transition-all">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+              </div>
+              {!isSidebarMinimized && (
+                <div className="text-left overflow-hidden">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-0.5">Guest Workspace</p>
+                  <p className="text-sm font-black text-slate-900 truncate">Login to Cloud Sync</p>
+                </div>
+              )}
+              {!isSidebarMinimized && <div className="ml-auto w-2 h-2 rounded-full bg-blue-600 animate-pulse"></div>}
+            </button>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-4 p-4 rounded-2xl bg-blue-50/50 border border-blue-100">
+                <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-lg">
+                  {user.name?.[0].toUpperCase() || user.email?.[0].toUpperCase()}
+                </div>
+                {!isSidebarMinimized && (
+                  <div className="text-left overflow-hidden">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-600 mb-0.5">Cloud User</p>
+                    <p className="text-sm font-black text-slate-900 truncate">{user.name || user.email.split('@')[0]}</p>
+                  </div>
+                )}
+              </div>
+              {!isSidebarMinimized && (
+                <button 
+                  onClick={handleLogout}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+                  Sign Out
+                </button>
+              )}
             </div>
           )}
         </div>

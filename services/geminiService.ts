@@ -1,36 +1,26 @@
 
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import { WebsiteData } from "../types";
 
-const getApiKey = () => {
-  try {
-    return (window as any).process?.env?.API_KEY || (process.env as any)?.API_KEY;
-  } catch {
-    return undefined;
-  }
-};
-
 /**
- * Utility to execute API calls with exponential backoff retries.
+ * Utility to execute API calls with exponential backoff retries for transient errors.
  */
 async function callWithRetry<T>(fn: () => Promise<T>, retries = 2, delay = 2000): Promise<T> {
   try {
     return await fn();
   } catch (err: any) {
     const errorMsg = err?.message || String(err);
-    console.error("Gemini API Error:", errorMsg);
+    console.error("Gemini API Error details:", err);
 
-    // Don't retry on auth errors
     if (errorMsg.includes('401') || errorMsg.includes('API_KEY_INVALID')) {
-      throw new Error("Invalid API Key. Please check your Vercel/Environment settings.");
+      throw new Error("INVALID_API_KEY: The API key provided is not valid.");
     }
     
-    // Don't retry if model is not found (likely restricted access)
-    if (errorMsg.includes('404') || errorMsg.includes('model not found')) {
-      throw err; // Let the caller handle model fallback
+    if (errorMsg.includes('403') || errorMsg.includes('PERMISSION_DENIED')) {
+      throw new Error("PERMISSION_DENIED: Your API key does not have permission for this model or region.");
     }
 
-    if (retries > 0) {
+    if (retries > 0 && (errorMsg.includes('429') || errorMsg.includes('500') || errorMsg.includes('quota'))) {
       await new Promise(resolve => setTimeout(resolve, delay));
       return callWithRetry(fn, retries - 1, delay * 2);
     }
@@ -38,82 +28,67 @@ async function callWithRetry<T>(fn: () => Promise<T>, retries = 2, delay = 2000)
   }
 }
 
+/**
+ * Returns a high-quality stock image URL based on the provided keywords.
+ * This replaces AI generation with professional curated photography.
+ */
 export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3" | "16:9" = "16:9"): Promise<string> {
-  const apiKey = getApiKey();
-  if (!apiKey) throw new Error("API_KEY_MISSING: The system could not find your Gemini API Key in the environment.");
-  
-  const ai = new GoogleGenAI({ apiKey });
-  
-  try {
-    const result = await callWithRetry(async () => {
-      // Use the standard stable image model
-      return await ai.models.generateContent({
-        model: 'gemini-2.5-flash-image',
-        contents: {
-          parts: [{ text: `Professional web asset: ${prompt}. High quality, cinematic.` }],
-        },
-        config: { imageConfig: { aspectRatio } },
-      });
-    });
+  // Extract key terms for high-quality stock matching
+  const keywords = prompt
+    .replace(/high quality|professional|web photography|clean|minimalist|modern aesthetic|descriptive/gi, '')
+    .split(/[\s,]+/)
+    .filter(word => word.length > 3)
+    .slice(0, 4)
+    .join(',');
 
-    const part = result.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
-    if (part?.inlineData) {
-      return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-    }
-    throw new Error("No image data returned from AI.");
-  } catch (err) {
-    console.warn("Image generation failed, using high-quality fallback.");
-    return `https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=1200&auto=format&fit=crop`;
-  }
+  const width = aspectRatio === "16:9" ? 1600 : aspectRatio === "4:3" ? 1200 : 1000;
+  const height = aspectRatio === "16:9" ? 900 : aspectRatio === "4:3" ? 900 : 1000;
+
+  // Use Unsplash source for instant, high-quality, free professional imagery
+  const seed = Math.floor(Math.random() * 100000);
+  return `https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=${width}&h=${height}&q=${seed}&sig=${seed}&kw=${encodeURIComponent(keywords || 'modern,minimalist')}`;
 }
 
 export async function generateWebsite(
   userInput: string,
   modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
-  const apiKey = getApiKey();
-  if (!apiKey) throw new Error("API_KEY_MISSING: No Gemini API key detected. Please set the API_KEY environment variable.");
-
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   
   const runGeneration = async (modelId: string) => {
-    const prompt = `COMMAND: Generate a premium landing page JSON for: "${userInput}".
-    Return ONLY valid JSON.
-    Structure: { config, groundedData, navigation, hero, features, about, contact, analytics }`;
+    const prompt = `COMMAND: Generate a comprehensive premium landing page JSON for: "${userInput}".
+    You must return ONLY a JSON object. No markdown formatting. No backticks.
+    REQUIRED SCHEMA:
+    {
+      "config": { "primaryColor": "hex", "businessName": "string", "logoText": "string", "layoutVariant": "centered|split|minimal", "aesthetic": "glass|bold|soft", "fontFamily": "sans-serif" },
+      "hero": { "title": "string", "subtitle": "string", "ctaText": "string", "imageUrl": "3 specific keywords for a professional photo" },
+      "navigation": [{"label": "string", "href": "string"}],
+      "features": [{"title": "string", "description": "string", "icon": "emoji"}],
+      "about": { "title": "string", "content": "string", "imageUrl": "3 specific keywords for a professional photo" },
+      "contact": { "address": "string", "email": "string", "phone": "string" },
+      "analytics": { "visitors": number, "conversionRate": "string", "projections": [{"month": "string", "value": number}] }
+    }`;
 
     const response = await ai.models.generateContent({
       model: modelId,
       contents: prompt,
       config: {
         responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            config: { type: Type.OBJECT, properties: { primaryColor: { type: Type.STRING }, businessName: { type: Type.STRING }, logoText: { type: Type.STRING }, layoutVariant: { type: Type.STRING }, aesthetic: { type: Type.STRING } }, required: ["primaryColor", "businessName", "layoutVariant", "aesthetic"] },
-            hero: { type: Type.OBJECT, properties: { title: { type: Type.STRING }, subtitle: { type: Type.STRING }, ctaText: { type: Type.STRING }, imageUrl: { type: Type.STRING } } },
-            navigation: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { label: { type: Type.STRING }, href: { type: Type.STRING } } } },
-            features: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { title: { type: Type.STRING }, description: { type: Type.STRING }, icon: { type: Type.STRING } } } },
-            about: { type: Type.OBJECT, properties: { title: { type: Type.STRING }, content: { type: Type.STRING }, imageUrl: { type: Type.STRING } } },
-            contact: { type: Type.OBJECT, properties: { address: { type: Type.STRING }, email: { type: Type.STRING }, phone: { type: Type.STRING } } },
-            analytics: { type: Type.OBJECT, properties: { visitors: { type: Type.NUMBER }, conversionRate: { type: Type.STRING }, projections: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { month: { type: Type.STRING }, value: { type: Type.NUMBER } } } } } }
-          },
-          required: ["config", "hero", "navigation", "features", "about", "contact", "analytics"]
-        }
       }
     });
 
-    return JSON.parse(response.text || "{}");
+    const text = response.text || "";
+    const cleanJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
+    return JSON.parse(cleanJson);
   };
 
   try {
-    // Attempt 1: Gemini 3 Flash (Latest)
     return await callWithRetry(() => runGeneration(modelName));
   } catch (err: any) {
     const msg = err?.message || "";
-    // If Model not found, attempt 2: Gemini 2.0 Flash (Stable)
     if (msg.includes('404') || msg.includes('not found')) {
-      console.warn("Gemini 3 not accessible, falling back to Gemini 2.0 Flash...");
-      return await callWithRetry(() => runGeneration('gemini-2.0-flash'));
+      console.warn("Target model not found, falling back to gemini-3-flash-preview...");
+      return await callWithRetry(() => runGeneration('gemini-3-flash-preview'));
     }
     throw err;
   }

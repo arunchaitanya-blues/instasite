@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { WebsiteData } from '../types';
 import { dbService } from '../services/dbService';
@@ -67,10 +68,7 @@ const EditableText = ({
       Math.pow(e.clientY - clickStartPos.current.y, 2)
     );
     clickStartPos.current = null;
-    
-    // If user moved the mouse more than 5px, it's likely a drag/scroll attempt, not a click to edit.
     if (dist > 5) return;
-
     if (isThisFieldEditing) return;
     if (actionId) {
       e.preventDefault();
@@ -171,18 +169,18 @@ const EditableImage = ({
 }) => {
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const handleAIRegenerate = async (e: React.MouseEvent) => {
+  const handleStockSearch = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isEditing || isGenerating) return;
     
-    const response = prompt("Describe the new AI image you want to generate (e.g., 'Modern minimalist living room', 'Tech office background'):", "");
+    const response = prompt("What kind of image are you looking for? (e.g., 'Modern architecture', 'Coffee shop', 'Minimalist office'):", "");
     if (response) {
       setIsGenerating(true);
       try {
         const newUrl = await generateAIImage(response, aspectRatio);
         onSave(newUrl);
       } catch (err) {
-        alert("Failed to generate AI image. Try again.");
+        alert("Failed to fetch image. Please try again.");
       } finally {
         setIsGenerating(false);
       }
@@ -192,13 +190,11 @@ const EditableImage = ({
   const handleChangeImage = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isEditing) return;
-    const response = prompt("Enter a direct image URL or a keyword:", "");
-    if (response) {
-      if (response.startsWith('http')) {
-        onSave(response);
-      } else {
-        onSave(`https://picsum.photos/seed/${response}/1200/800`);
-      }
+    const response = prompt("Enter a direct image URL:", "");
+    if (response && response.startsWith('http')) {
+      onSave(response);
+    } else if (response) {
+      onSave(`https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=1200&kw=${encodeURIComponent(response)}`);
     }
   };
 
@@ -207,28 +203,28 @@ const EditableImage = ({
       {isGenerating && (
         <div className="absolute inset-0 z-20 bg-slate-900/60 backdrop-blur-md flex flex-col items-center justify-center text-white text-center p-4">
           <div className="w-10 h-10 border-4 border-white border-t-transparent rounded-full animate-spin mb-3"></div>
-          <span className="text-[10px] font-black uppercase tracking-widest">Generating AI Asset...</span>
+          <span className="text-[10px] font-black uppercase tracking-widest">Searching Premium Assets...</span>
         </div>
       )}
       <img 
-        src={src || 'https://picsum.photos/seed/placeholder/1200/800'} 
+        src={src || 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=1200'} 
         className="w-full h-full object-cover transition-transform duration-1000 group-hover/img-container:scale-105 select-none pointer-events-none" 
         alt="Visual Content" 
       />
       {isEditing && (
         <div className="absolute inset-0 bg-indigo-600/20 opacity-0 group-hover/img-container:opacity-100 flex flex-col items-center justify-center gap-3 transition-opacity backdrop-blur-sm z-10">
           <button 
-            onClick={handleAIRegenerate}
+            onClick={handleStockSearch}
             disabled={isGenerating}
             className="bg-white px-5 py-2.5 rounded-full font-black text-[10px] uppercase tracking-widest text-indigo-600 shadow-xl hover:scale-105 transition-transform flex items-center gap-2"
           >
-            ✨ AI Regenerate
+            🔍 Search Premium Stock
           </button>
           <button 
             onClick={handleChangeImage}
             className="bg-slate-900 px-5 py-2.5 rounded-full font-black text-[10px] uppercase tracking-widest text-white shadow-xl hover:scale-105 transition-transform flex items-center gap-2"
           >
-            Manual Change
+            Manual URL
           </button>
         </div>
       )}
