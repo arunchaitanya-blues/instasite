@@ -42,6 +42,10 @@
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
     </style>
+<script>
+  // Ensure process.env exists even if not provided by the environment
+  window.process = window.process || { env: {} };
+</script>
 <script type="importmap">
 {
   "imports": {
@@ -53,6 +57,7 @@
   }
 }
 </script>
+<script type="module" src="./index.tsx"></script>
 </head>
 <body class="bg-gray-50 text-slate-900 overflow-x-hidden">
     <div id="root"></div>

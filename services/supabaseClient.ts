@@ -1,8 +1,17 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = (process.env as any).SUPABASE_URL;
-const supabaseAnonKey = (process.env as any).SUPABASE_ANON_KEY;
+// Safe access to environment variables
+const getEnv = (key: string) => {
+  try {
+    return (window as any).process?.env?.[key] || (process.env as any)?.[key];
+  } catch {
+    return undefined;
+  }
+};
+
+const supabaseUrl = getEnv('SUPABASE_URL');
+const supabaseAnonKey = getEnv('SUPABASE_ANON_KEY');
 
 // Check for valid configuration
 const isConfigured = !!(supabaseUrl && supabaseUrl.startsWith('http') && supabaseAnonKey);
@@ -14,7 +23,7 @@ export const supabaseConfig = {
 };
 
 export const supabase = isConfigured 
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseUrl!, supabaseAnonKey!)
   : {
       auth: {
         getUser: async () => ({ data: { user: null }, error: new Error("Missing SUPABASE_URL") }),

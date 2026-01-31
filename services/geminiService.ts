@@ -2,6 +2,14 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
+const getApiKey = () => {
+  try {
+    return (window as any).process?.env?.API_KEY || (process.env as any)?.API_KEY;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Utility to execute API calls with exponential backoff retries for 429/500 errors.
  */
@@ -23,9 +31,12 @@ async function callWithRetry<T>(fn: () => Promise<T>, retries = 3, delay = 2000)
  * Generates an AI image with fallback logic for rate limits.
  */
 export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3" | "16:9" = "16:9"): Promise<string> {
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  const apiKey = getApiKey();
+  const ai = new GoogleGenAI({ apiKey: apiKey || '' });
   
   try {
+    if (!apiKey) throw new Error("API Key missing");
+    
     const result = await callWithRetry(async () => {
       const response = await ai.models.generateContent({
         model: 'gemini-2.5-flash-image',
@@ -60,7 +71,8 @@ export async function generateWebsite(
   userInput: string,
   modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  const apiKey = getApiKey();
+  const ai = new GoogleGenAI({ apiKey: apiKey || '' });
   
   // Production Rule: Flash is 5x faster than Pro for synthesis
   const activeModel = modelName.includes('pro') ? 'gemini-3-pro-preview' : 'gemini-3-flash-preview';
@@ -82,6 +94,8 @@ export async function generateWebsite(
   Return ONLY valid JSON. No markdown blocks.`;
 
   return callWithRetry(async () => {
+    if (!apiKey) throw new Error("API Key missing");
+
     const response = await ai.models.generateContent({
       model: activeModel,
       contents: prompt,
