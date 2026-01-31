@@ -1,0 +1,7 @@
+{
+  "name": "Copy of BMSite AI",
+  "description": "A lightning-fast AI website builder that generates complete, beautiful landing pages in under a minute based on your business description.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
