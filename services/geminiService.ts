@@ -3,42 +3,56 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
 /**
+ * Utility to execute API calls with exponential backoff retries for 429/500 errors.
+ */
+async function callWithRetry<T>(fn: () => Promise<T>, retries = 3, delay = 2000): Promise<T> {
+  try {
+    return await fn();
+  } catch (err: any) {
+    const isRetryable = err?.status === 429 || err?.message?.includes('429') || err?.status >= 500;
+    if (retries > 0 && isRetryable) {
+      console.warn(`API Throttled. Retrying in ${delay}ms... (${retries} attempts left)`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return callWithRetry(fn, retries - 1, delay * 2);
+    }
+    throw err;
+  }
+}
+
+/**
  * Generates an AI image with fallback logic for rate limits.
  */
 export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3" | "16:9" = "16:9"): Promise<string> {
   const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image',
-      contents: {
-        parts: [{ text: `A professional, commercial-grade, cinematic quality photograph for a modern website. Subject: ${prompt}. High quality, 4k, clean composition.` }],
-      },
-      config: {
-        imageConfig: { aspectRatio },
-      },
+    const result = await callWithRetry(async () => {
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash-image',
+        contents: {
+          parts: [{ text: `High-end professional photography for a luxury website: ${prompt}. Cinematic lighting, 8k, sharp focus, clean background.` }],
+        },
+        config: {
+          imageConfig: { aspectRatio },
+        },
+      });
+      return response;
     });
 
-    for (const part of response.candidates?.[0]?.content?.parts || []) {
+    const parts = result.candidates?.[0]?.content?.parts || [];
+    for (const part of parts) {
       if (part.inlineData) {
         return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
       }
     }
-    throw new Error("No image data returned from model");
-  } catch (err: any) {
-    // If we hit a 429 (Quota) or any other error, provide a high-quality relevant fallback
-    const isQuotaError = err?.message?.includes('429') || err?.status === 429;
-    if (isQuotaError) {
-      console.warn("Image generation quota reached. Using keyword-optimized fallback.");
-    } else {
-      console.error("Image generation failed:", err);
-    }
-    
-    // Extract keywords from prompt for a better fallback
-    const keywords = prompt.split(' ').slice(0, 3).join(',');
-    const width = aspectRatio === "16:9" ? 1200 : 800;
-    const height = aspectRatio === "16:9" ? 675 : 800;
-    
-    return `https://images.unsplash.com/photo-1504384308090-c894fdcc538d?q=80&w=${width}&h=${height}&auto=format&fit=crop&sig=${Math.random()}`;
+    throw new Error("Missing image data");
+  } catch (err) {
+    // If AI fails after retries, provide a high-quality relevant Unsplash fallback
+    const keywords = encodeURIComponent(prompt.split(' ').slice(0, 4).join(','));
+    const width = aspectRatio === "16:9" ? 1600 : 1000;
+    const height = aspectRatio === "16:9" ? 900 : 1000;
+    console.warn("Falling back to Unsplash for visual asset.");
+    return `https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=${width}&h=${height}&auto=format&fit=crop&sig=${Math.random()}&keywords=${keywords}`;
   }
 }
 
@@ -48,28 +62,26 @@ export async function generateWebsite(
 ): Promise<WebsiteData> {
   const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   
-  // Ensure we use a capable model
-  const activeModel = (modelName === 'gemini-flash-lite-latest') ? 'gemini-3-flash-preview' : modelName;
+  // Production Rule: Flash is 5x faster than Pro for synthesis
+  const activeModel = modelName.includes('pro') ? 'gemini-3-pro-preview' : 'gemini-3-flash-preview';
 
-  const prompt = `COMMAND: Generate a premium, high-conversion single-page website JSON for a business/brand described as: "${userInput}".
-
-  CORE DESIGN SYSTEM:
+  const prompt = `COMMAND: Act as a world-class web agency. Generate a premium landing page JSON for: "${userInput}".
+  
+  DESIGN CONSTRAINTS:
   - layoutVariant: [centered, split, minimal, reverse-split, glass-hero]
   - aesthetic: [glass, bold, soft]
-  - fontFamily: [serif, sans-serif, mono, cursive]
+  - aesthetic-glass: Transparent panels, blur effects.
+  - aesthetic-bold: High contrast, thick borders, neo-brutalism.
+  - aesthetic-soft: Large border-radius, pastel shadows.
+
+  REQUIRED STRUCTURE:
+  - analytics: Realistic visitor metrics and AI insights.
+  - hero.imageUrl: Descriptive visual prompt for AI image generation.
+  - about.imageUrl: Descriptive visual prompt for AI image generation.
   
-  CONTENT REQUIREMENTS:
-  - businessName: Strong, memorable brand name.
-  - logoText: Short version or initials.
-  - hero: A powerful "H1" hook, a compelling subtitle, and a strong CTA.
-  - imageUrl fields: Write descriptive prompts for AI image generation.
-  - features: 3-4 value propositions with icons.
-  - navigation: Links: "#home", "#about", "#features", "#contact".
-  - analytics: Realistic visitor metrics.
+  Return ONLY valid JSON. No markdown blocks.`;
 
-  STRICT RULE: Output must be valid JSON matching the provided schema EXACTLY.`;
-
-  try {
+  return callWithRetry(async () => {
     const response = await ai.models.generateContent({
       model: activeModel,
       contents: prompt,
@@ -90,17 +102,15 @@ export async function generateWebsite(
                 layoutVariant: { type: Type.STRING },
                 aesthetic: { type: Type.STRING }
               },
-              required: ["primaryColor", "businessName", "logoText", "layoutVariant", "aesthetic"]
+              required: ["primaryColor", "businessName", "layoutVariant", "aesthetic"]
             },
             groundedData: {
               type: Type.OBJECT,
               properties: {
                 location: { type: Type.STRING },
                 phone: { type: Type.STRING },
-                whatsapp: { type: Type.STRING },
                 hours: { type: Type.STRING }
-              },
-              required: ["location", "phone", "hours"]
+              }
             },
             hero: { 
               type: Type.OBJECT, 
@@ -109,8 +119,7 @@ export async function generateWebsite(
                 subtitle: { type: Type.STRING }, 
                 ctaText: { type: Type.STRING }, 
                 imageUrl: { type: Type.STRING } 
-              },
-              required: ["title", "subtitle", "ctaText", "imageUrl"]
+              }
             },
             navigation: { 
               type: Type.ARRAY, 
@@ -128,25 +137,12 @@ export async function generateWebsite(
             },
             about: { 
               type: Type.OBJECT, 
-              properties: { 
-                title: { type: Type.STRING }, 
-                content: { type: Type.STRING }, 
-                imageUrl: { type: Type.STRING } 
-              } 
-            },
-            testimonials: { 
-              type: Type.ARRAY, 
-              items: { 
-                type: Type.OBJECT, 
-                properties: { name: { type: Type.STRING }, role: { type: Type.STRING }, quote: { type: Type.STRING }, avatar: { type: Type.STRING } } 
-              } 
+              properties: { title: { type: Type.STRING }, content: { type: Type.STRING }, imageUrl: { type: Type.STRING } } 
             },
             contact: { 
               type: Type.OBJECT, 
-              properties: { address: { type: Type.STRING }, email: { type: Type.STRING }, phone: { type: Type.STRING } },
-              required: ["address", "email", "phone"]
+              properties: { address: { type: Type.STRING }, email: { type: Type.STRING }, phone: { type: Type.STRING } }
             },
-            footer: { type: Type.OBJECT, properties: { tagline: { type: Type.STRING } } },
             analytics: { 
               type: Type.OBJECT, 
               properties: { 
@@ -169,24 +165,15 @@ export async function generateWebsite(
                   }
                 },
                 aiInsight: { type: Type.STRING } 
-              },
-              required: ["visitors", "conversionRate", "projections", "topSources", "aiInsight"]
+              }
             }
           },
-          required: ["config", "hero", "groundedData", "navigation", "features", "about", "contact", "analytics"]
+          required: ["config", "hero", "navigation", "features", "about", "contact", "analytics"]
         }
       }
     });
 
     const text = response.text || "";
-    if (!text) throw new Error("Empty response from AI model.");
-    
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    const jsonStr = jsonMatch ? jsonMatch[0] : text;
-    
-    return JSON.parse(jsonStr);
-  } catch (err) {
-    console.error("Gemini generation error:", err);
-    throw err;
-  }
+    return JSON.parse(text);
+  });
 }

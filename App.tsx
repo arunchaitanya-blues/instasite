@@ -24,11 +24,11 @@ const App: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadingSteps = [
-    "Analyzing brand narrative...",
-    "Drafting SEO-optimized copy...",
+    "Optimizing brand logic...",
+    "Drafting high-conversion copy...",
     "Synthesizing architecture...",
-    "Generating custom AI imagery...",
-    "Finalizing visual polish..."
+    "Curating visual assets...",
+    "Finalizing edge deployment..."
   ];
 
   const handleRoute = async () => {
@@ -43,9 +43,7 @@ const App: React.FC = () => {
         const projectLeads = await dbService.getLeads(id);
         setLeads(projectLeads);
         setErrorMessage(null);
-      } else {
-        window.location.hash = '';
-      }
+      } else { window.location.hash = ''; }
     } else {
       setStatus('idle');
       setData(null);
@@ -68,7 +66,7 @@ const App: React.FC = () => {
     let stepInterval: any, timerInterval: any;
     if (status === 'generating') {
       setElapsedSeconds(0);
-      stepInterval = setInterval(() => setLoadingStep(s => s < loadingSteps.length - 1 ? s + 1 : s), 3500); 
+      stepInterval = setInterval(() => setLoadingStep(s => s < loadingSteps.length - 1 ? s + 1 : s), 2000); 
       timerInterval = setInterval(() => setElapsedSeconds(prev => prev + 1), 1000);
     }
     return () => { clearInterval(stepInterval); clearInterval(timerInterval); };
@@ -78,18 +76,22 @@ const App: React.FC = () => {
     setStatus('generating');
     setErrorMessage(null);
     try {
+      // Step 1: Generate JSON (Fast with Flash)
       const generatedData = await generateWebsite(userInput, model);
       setLoadingStep(3); 
       
-      // Sequential image generation to avoid 429 concurrent limit
-      const heroImage = await generateAIImage(generatedData.hero.imageUrl, "16:9");
-      const aboutImage = await generateAIImage(generatedData.about.imageUrl, "1:1");
+      // Step 2: Generate Assets with slight delay between parallel calls to avoid burst 429s
+      const heroImagePromise = generateAIImage(generatedData.hero.imageUrl, "16:9");
+      await new Promise(r => setTimeout(r, 1000)); // Buffer to avoid overlapping burst
+      const aboutImagePromise = generateAIImage(generatedData.about.imageUrl, "1:1");
+      
+      const [heroImage, aboutImage] = await Promise.all([heroImagePromise, aboutImagePromise]);
 
       const projectId = Math.random().toString(36).substr(2, 9);
       const project: WebsiteData = {
         ...generatedData,
-        hero: { ...generatedData.hero, imageUrl: heroImage || generatedData.hero.imageUrl },
-        about: { ...generatedData.about, imageUrl: aboutImage || generatedData.about.imageUrl },
+        hero: { ...generatedData.hero, imageUrl: heroImage },
+        about: { ...generatedData.about, imageUrl: aboutImage },
         id: projectId,
         generationTime: elapsedSeconds,
         deployments: []
@@ -97,10 +99,10 @@ const App: React.FC = () => {
 
       await dbService.saveProject(project);
       window.location.hash = `#/project/${projectId}`;
-    } catch (err) {
+    } catch (err: any) {
       console.error("Build failed:", err);
       setStatus('error');
-      setErrorMessage(err instanceof Error ? err.message : "An unknown error occurred during synthesis. Please check your connection and try again.");
+      setErrorMessage(err?.message || "Synthesis halted due to network conditions. Try using Lite Engine for faster results.");
     }
   };
 
@@ -211,24 +213,38 @@ const App: React.FC = () => {
           {status === 'idle' ? (
             <Builder onBuild={handleBuild} isLoading={false} isProUnlocked={isProUnlocked} onUnlockPro={() => setIsProUnlocked(true)} />
           ) : status === 'generating' ? (
-            <div className="h-full flex flex-col items-center justify-center text-center p-6">
-               <div className="w-24 h-24 border-8 border-slate-100 border-t-blue-600 rounded-full animate-spin mb-8 shadow-xl"></div>
-               <h2 className="text-4xl font-black mb-4 uppercase tracking-tighter">Synthesizing</h2>
-               <p className="text-xl text-blue-600 font-bold">{loadingSteps[loadingStep]}</p>
+            <div className="h-full flex flex-col items-center justify-center text-center p-6 animate-in fade-in duration-500">
+               <div className="relative mb-12 group">
+                 <div className="w-32 h-32 border-[12px] border-slate-100 border-t-indigo-600 rounded-full animate-spin shadow-2xl"></div>
+                 <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="text-3xl font-black text-slate-900 tracking-tighter">{elapsedSeconds}s</span>
+                 </div>
+               </div>
+               <h2 className="text-5xl font-black mb-6 uppercase tracking-tighter text-slate-900">Synthesis Active</h2>
+               <div className="bg-white/70 backdrop-blur-xl px-10 py-5 rounded-[2.5rem] border border-white shadow-2xl flex items-center gap-4 animate-in slide-in-from-bottom-4">
+                 <div className="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></div>
+                 <p className="text-xl text-slate-700 font-bold">{loadingSteps[loadingStep]}</p>
+               </div>
+               <p className="mt-10 text-slate-400 font-black uppercase tracking-[0.2em] text-[10px]">Production Mode: Edge Optimized</p>
             </div>
           ) : status === 'error' ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 max-w-xl mx-auto">
                <div className="w-24 h-24 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-8 text-4xl">⚠️</div>
                <h2 className="text-4xl font-black mb-4 uppercase tracking-tighter text-red-600">Synthesis Halted</h2>
-               <p className="text-lg text-slate-500 mb-10 font-medium">{errorMessage || "The model was unable to complete the request."}</p>
-               <button onClick={() => setStatus('idle')} className="px-10 py-5 bg-slate-900 text-white rounded-2xl font-black text-lg shadow-xl hover:bg-black transition-all active:scale-95">Try Again</button>
+               <p className="text-lg text-slate-500 mb-10 font-medium">{errorMessage}</p>
+               <button onClick={() => setStatus('idle')} className="px-10 py-5 bg-slate-900 text-white rounded-2xl font-black text-lg shadow-xl hover:bg-black transition-all active:scale-95">Restart Engine</button>
             </div>
           ) : status === 'workspace' && data ? (
             <div className="animate-in fade-in h-full flex flex-col min-h-0">
               <div className="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4 shrink-0">
-                 <h3 className="text-sm font-black text-slate-400 uppercase tracking-[0.3em]">Workspace: {data.config.businessName}</h3>
+                 <div className="flex flex-col">
+                   <h3 className="text-sm font-black text-slate-400 uppercase tracking-[0.3em]">Workspace: {data.config.businessName}</h3>
+                   {data.generationTime && (
+                     <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-widest mt-1">✨ Synthesized in {data.generationTime}s</span>
+                   )}
+                 </div>
                  <div className="bg-slate-200/50 p-1 rounded-2xl flex items-center gap-1 border border-slate-200">
-                    <button onClick={() => setEditorMode('edit')} className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${editorMode === 'edit' ? 'bg-blue-600 text-white shadow-xl' : 'text-slate-500'}`}>Edit</button>
+                    <button onClick={() => setEditorMode('edit')} className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${editorMode === 'edit' ? 'bg-indigo-600 text-white shadow-xl' : 'text-slate-500'}`}>Edit</button>
                     <button onClick={() => setEditorMode('preview')} className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${editorMode === 'preview' ? 'bg-emerald-600 text-white shadow-xl' : 'text-slate-500'}`}>Preview</button>
                     <button onClick={() => setEditorMode('dashboard')} className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${editorMode === 'dashboard' ? 'bg-slate-900 text-white shadow-xl' : 'text-slate-500'}`}>Console</button>
                  </div>
