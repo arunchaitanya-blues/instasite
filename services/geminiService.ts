@@ -11,15 +11,26 @@ const getApiKey = () => {
 };
 
 /**
- * Utility to execute API calls with exponential backoff retries for 429/500 errors.
+ * Utility to execute API calls with exponential backoff retries.
  */
-async function callWithRetry<T>(fn: () => Promise<T>, retries = 3, delay = 2000): Promise<T> {
+async function callWithRetry<T>(fn: () => Promise<T>, retries = 2, delay = 2000): Promise<T> {
   try {
     return await fn();
   } catch (err: any) {
-    const isRetryable = err?.status === 429 || err?.message?.includes('429') || err?.status >= 500;
-    if (retries > 0 && isRetryable) {
-      console.warn(`API Throttled. Retrying in ${delay}ms... (${retries} attempts left)`);
+    const errorMsg = err?.message || String(err);
+    console.error("Gemini API Error:", errorMsg);
+
+    // Don't retry on auth errors
+    if (errorMsg.includes('401') || errorMsg.includes('API_KEY_INVALID')) {
+      throw new Error("Invalid API Key. Please check your Vercel/Environment settings.");
+    }
+    
+    // Don't retry if model is not found (likely restricted access)
+    if (errorMsg.includes('404') || errorMsg.includes('model not found')) {
+      throw err; // Let the caller handle model fallback
+    }
+
+    if (retries > 0) {
       await new Promise(resolve => setTimeout(resolve, delay));
       return callWithRetry(fn, retries - 1, delay * 2);
     }
@@ -27,43 +38,32 @@ async function callWithRetry<T>(fn: () => Promise<T>, retries = 3, delay = 2000)
   }
 }
 
-/**
- * Generates an AI image with fallback logic for rate limits.
- */
 export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3" | "16:9" = "16:9"): Promise<string> {
   const apiKey = getApiKey();
-  const ai = new GoogleGenAI({ apiKey: apiKey || '' });
+  if (!apiKey) throw new Error("API_KEY_MISSING: The system could not find your Gemini API Key in the environment.");
+  
+  const ai = new GoogleGenAI({ apiKey });
   
   try {
-    if (!apiKey) throw new Error("API Key missing");
-    
     const result = await callWithRetry(async () => {
-      const response = await ai.models.generateContent({
+      // Use the standard stable image model
+      return await ai.models.generateContent({
         model: 'gemini-2.5-flash-image',
         contents: {
-          parts: [{ text: `High-end professional photography for a luxury website: ${prompt}. Cinematic lighting, 8k, sharp focus, clean background.` }],
+          parts: [{ text: `Professional web asset: ${prompt}. High quality, cinematic.` }],
         },
-        config: {
-          imageConfig: { aspectRatio },
-        },
+        config: { imageConfig: { aspectRatio } },
       });
-      return response;
     });
 
-    const parts = result.candidates?.[0]?.content?.parts || [];
-    for (const part of parts) {
-      if (part.inlineData) {
-        return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-      }
+    const part = result.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+    if (part?.inlineData) {
+      return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
     }
-    throw new Error("Missing image data");
+    throw new Error("No image data returned from AI.");
   } catch (err) {
-    // If AI fails after retries, provide a high-quality relevant Unsplash fallback
-    const keywords = encodeURIComponent(prompt.split(' ').slice(0, 4).join(','));
-    const width = aspectRatio === "16:9" ? 1600 : 1000;
-    const height = aspectRatio === "16:9" ? 900 : 1000;
-    console.warn("Falling back to Unsplash for visual asset.");
-    return `https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=${width}&h=${height}&auto=format&fit=crop&sig=${Math.random()}&keywords=${keywords}`;
+    console.warn("Image generation failed, using high-quality fallback.");
+    return `https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=1200&auto=format&fit=crop`;
   }
 }
 
@@ -72,122 +72,49 @@ export async function generateWebsite(
   modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
   const apiKey = getApiKey();
-  const ai = new GoogleGenAI({ apiKey: apiKey || '' });
-  
-  // Production Rule: Flash is 5x faster than Pro for synthesis
-  const activeModel = modelName.includes('pro') ? 'gemini-3-pro-preview' : 'gemini-3-flash-preview';
+  if (!apiKey) throw new Error("API_KEY_MISSING: No Gemini API key detected. Please set the API_KEY environment variable.");
 
-  const prompt = `COMMAND: Act as a world-class web agency. Generate a premium landing page JSON for: "${userInput}".
+  const ai = new GoogleGenAI({ apiKey });
   
-  DESIGN CONSTRAINTS:
-  - layoutVariant: [centered, split, minimal, reverse-split, glass-hero]
-  - aesthetic: [glass, bold, soft]
-  - aesthetic-glass: Transparent panels, blur effects.
-  - aesthetic-bold: High contrast, thick borders, neo-brutalism.
-  - aesthetic-soft: Large border-radius, pastel shadows.
-
-  REQUIRED STRUCTURE:
-  - analytics: Realistic visitor metrics and AI insights.
-  - hero.imageUrl: Descriptive visual prompt for AI image generation.
-  - about.imageUrl: Descriptive visual prompt for AI image generation.
-  
-  Return ONLY valid JSON. No markdown blocks.`;
-
-  return callWithRetry(async () => {
-    if (!apiKey) throw new Error("API Key missing");
+  const runGeneration = async (modelId: string) => {
+    const prompt = `COMMAND: Generate a premium landing page JSON for: "${userInput}".
+    Return ONLY valid JSON.
+    Structure: { config, groundedData, navigation, hero, features, about, contact, analytics }`;
 
     const response = await ai.models.generateContent({
-      model: activeModel,
+      model: modelId,
       contents: prompt,
       config: {
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
           properties: {
-            config: {
-              type: Type.OBJECT,
-              properties: {
-                primaryColor: { type: Type.STRING },
-                secondaryColor: { type: Type.STRING },
-                fontFamily: { type: Type.STRING },
-                businessName: { type: Type.STRING },
-                logoText: { type: Type.STRING },
-                seoDescription: { type: Type.STRING },
-                layoutVariant: { type: Type.STRING },
-                aesthetic: { type: Type.STRING }
-              },
-              required: ["primaryColor", "businessName", "layoutVariant", "aesthetic"]
-            },
-            groundedData: {
-              type: Type.OBJECT,
-              properties: {
-                location: { type: Type.STRING },
-                phone: { type: Type.STRING },
-                hours: { type: Type.STRING }
-              }
-            },
-            hero: { 
-              type: Type.OBJECT, 
-              properties: { 
-                title: { type: Type.STRING }, 
-                subtitle: { type: Type.STRING }, 
-                ctaText: { type: Type.STRING }, 
-                imageUrl: { type: Type.STRING } 
-              }
-            },
-            navigation: { 
-              type: Type.ARRAY, 
-              items: { 
-                type: Type.OBJECT, 
-                properties: { label: { type: Type.STRING }, href: { type: Type.STRING } } 
-              } 
-            },
-            features: { 
-              type: Type.ARRAY, 
-              items: { 
-                type: Type.OBJECT, 
-                properties: { title: { type: Type.STRING }, description: { type: Type.STRING }, icon: { type: Type.STRING } } 
-              } 
-            },
-            about: { 
-              type: Type.OBJECT, 
-              properties: { title: { type: Type.STRING }, content: { type: Type.STRING }, imageUrl: { type: Type.STRING } } 
-            },
-            contact: { 
-              type: Type.OBJECT, 
-              properties: { address: { type: Type.STRING }, email: { type: Type.STRING }, phone: { type: Type.STRING } }
-            },
-            analytics: { 
-              type: Type.OBJECT, 
-              properties: { 
-                visitors: { type: Type.NUMBER }, 
-                conversionRate: { type: Type.STRING }, 
-                bounceRate: { type: Type.STRING },
-                avgSession: { type: Type.STRING },
-                projections: { 
-                  type: Type.ARRAY, 
-                  items: { 
-                    type: Type.OBJECT, 
-                    properties: { month: { type: Type.STRING }, value: { type: Type.NUMBER } } 
-                  } 
-                }, 
-                topSources: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: { source: { type: Type.STRING }, percentage: { type: Type.NUMBER } }
-                  }
-                },
-                aiInsight: { type: Type.STRING } 
-              }
-            }
+            config: { type: Type.OBJECT, properties: { primaryColor: { type: Type.STRING }, businessName: { type: Type.STRING }, logoText: { type: Type.STRING }, layoutVariant: { type: Type.STRING }, aesthetic: { type: Type.STRING } }, required: ["primaryColor", "businessName", "layoutVariant", "aesthetic"] },
+            hero: { type: Type.OBJECT, properties: { title: { type: Type.STRING }, subtitle: { type: Type.STRING }, ctaText: { type: Type.STRING }, imageUrl: { type: Type.STRING } } },
+            navigation: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { label: { type: Type.STRING }, href: { type: Type.STRING } } } },
+            features: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { title: { type: Type.STRING }, description: { type: Type.STRING }, icon: { type: Type.STRING } } } },
+            about: { type: Type.OBJECT, properties: { title: { type: Type.STRING }, content: { type: Type.STRING }, imageUrl: { type: Type.STRING } } },
+            contact: { type: Type.OBJECT, properties: { address: { type: Type.STRING }, email: { type: Type.STRING }, phone: { type: Type.STRING } } },
+            analytics: { type: Type.OBJECT, properties: { visitors: { type: Type.NUMBER }, conversionRate: { type: Type.STRING }, projections: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { month: { type: Type.STRING }, value: { type: Type.NUMBER } } } } } }
           },
           required: ["config", "hero", "navigation", "features", "about", "contact", "analytics"]
         }
       }
     });
 
-    const text = response.text || "";
-    return JSON.parse(text);
-  });
+    return JSON.parse(response.text || "{}");
+  };
+
+  try {
+    // Attempt 1: Gemini 3 Flash (Latest)
+    return await callWithRetry(() => runGeneration(modelName));
+  } catch (err: any) {
+    const msg = err?.message || "";
+    // If Model not found, attempt 2: Gemini 2.0 Flash (Stable)
+    if (msg.includes('404') || msg.includes('not found')) {
+      console.warn("Gemini 3 not accessible, falling back to Gemini 2.0 Flash...");
+      return await callWithRetry(() => runGeneration('gemini-2.0-flash'));
+    }
+    throw err;
+  }
 }

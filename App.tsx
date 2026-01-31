@@ -76,13 +76,10 @@ const App: React.FC = () => {
     setStatus('generating');
     setErrorMessage(null);
     try {
-      // Step 1: Generate JSON (Fast with Flash)
       const generatedData = await generateWebsite(userInput, model);
       setLoadingStep(3); 
       
-      // Step 2: Generate Assets with slight delay between parallel calls to avoid burst 429s
       const heroImagePromise = generateAIImage(generatedData.hero.imageUrl, "16:9");
-      await new Promise(r => setTimeout(r, 1000)); // Buffer to avoid overlapping burst
       const aboutImagePromise = generateAIImage(generatedData.about.imageUrl, "1:1");
       
       const [heroImage, aboutImage] = await Promise.all([heroImagePromise, aboutImagePromise]);
@@ -102,7 +99,7 @@ const App: React.FC = () => {
     } catch (err: any) {
       console.error("Build failed:", err);
       setStatus('error');
-      setErrorMessage(err?.message || "Synthesis halted due to network conditions. Try using Lite Engine for faster results.");
+      setErrorMessage(err?.message || "An unexpected error occurred during synthesis.");
     }
   };
 
@@ -156,10 +153,6 @@ const App: React.FC = () => {
       )}
 
       <aside className={`fixed inset-y-0 left-0 z-[110] lg:relative lg:flex bg-white border-r border-slate-200 flex flex-col shrink-0 transition-all duration-300 ease-in-out shadow-sm ${isMobileMenuOpen ? 'translate-x-0 w-72' : '-translate-x-full lg:translate-x-0'} ${isSidebarMinimized ? 'lg:w-20' : 'lg:w-80'}`}>
-        <button onClick={() => setIsSidebarMinimized(!isSidebarMinimized)} className="hidden lg:flex absolute -right-3 top-24 w-6 h-12 bg-white border border-slate-200 rounded-full items-center justify-center hover:bg-slate-50 shadow-sm z-[120]">
-          <svg className={`w-3 h-3 text-slate-400 transition-transform ${isSidebarMinimized ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M15 19l-7-7 7-7" /></svg>
-        </button>
-
         <div className="p-6 lg:p-8 border-b border-slate-100 overflow-hidden">
           <div className="flex items-center gap-4 font-black text-xl lg:text-2xl tracking-tighter text-slate-900 cursor-pointer" onClick={() => window.location.hash = ''}>
             <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xl shrink-0"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg></div>
@@ -186,29 +179,9 @@ const App: React.FC = () => {
             </div>
           )}
         </div>
-
-        <div className={`p-4 border-t border-slate-100 ${isSidebarMinimized ? 'lg:px-2' : 'lg:p-8'}`}>
-          {user ? (
-            <div className="space-y-4 text-center">
-              <div className="flex items-center gap-3 bg-slate-50 p-2 rounded-xl overflow-hidden">
-                <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-black text-xs shrink-0">{user.name[0]}</div>
-                {!isSidebarMinimized && <p className="text-[10px] font-black truncate">{user.name}</p>}
-              </div>
-              {!isSidebarMinimized && <button onClick={handleLogout} className="text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-red-500 transition-colors">Sign Out</button>}
-            </div>
-          ) : (
-            <button onClick={() => setShowAuth(true)} className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl">Sign In</button>
-          )}
-        </div>
       </aside>
 
       <main className={`flex-1 h-screen flex flex-col ${status === 'workspace' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
-        <div className="lg:hidden flex items-center justify-between p-4 bg-white border-b border-slate-100 z-50">
-          <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 text-slate-900"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 6h16M4 12h16M4 18h16" /></svg></button>
-          <div className="font-black text-lg tracking-tighter">INSTANTSITE</div>
-          <div className="w-10"></div>
-        </div>
-
         <div className={`max-w-[1600px] mx-auto p-4 lg:p-12 w-full flex flex-col ${status === 'workspace' ? 'h-full overflow-hidden' : 'min-h-full'}`}>
           {status === 'idle' ? (
             <Builder onBuild={handleBuild} isLoading={false} isProUnlocked={isProUnlocked} onUnlockPro={() => setIsProUnlocked(true)} />
@@ -225,14 +198,16 @@ const App: React.FC = () => {
                  <div className="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></div>
                  <p className="text-xl text-slate-700 font-bold">{loadingSteps[loadingStep]}</p>
                </div>
-               <p className="mt-10 text-slate-400 font-black uppercase tracking-[0.2em] text-[10px]">Production Mode: Edge Optimized</p>
             </div>
           ) : status === 'error' ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 max-w-xl mx-auto">
                <div className="w-24 h-24 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-8 text-4xl">⚠️</div>
                <h2 className="text-4xl font-black mb-4 uppercase tracking-tighter text-red-600">Synthesis Halted</h2>
-               <p className="text-lg text-slate-500 mb-10 font-medium">{errorMessage}</p>
-               <button onClick={() => setStatus('idle')} className="px-10 py-5 bg-slate-900 text-white rounded-2xl font-black text-lg shadow-xl hover:bg-black transition-all active:scale-95">Restart Engine</button>
+               <div className="p-6 bg-slate-100 rounded-3xl mb-10 w-full text-left font-mono text-xs border border-red-200">
+                  <p className="font-black text-red-600 uppercase mb-2">Detailed Error Log:</p>
+                  <p className="text-slate-600 break-words">{errorMessage}</p>
+               </div>
+               <button onClick={() => setStatus('idle')} className="px-10 py-5 bg-slate-900 text-white rounded-2xl font-black text-lg shadow-xl hover:bg-black transition-all active:scale-95">Go Back & Fix</button>
             </div>
           ) : status === 'workspace' && data ? (
             <div className="animate-in fade-in h-full flex flex-col min-h-0">
