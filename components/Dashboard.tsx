@@ -15,9 +15,8 @@ interface DashboardProps {
 
 const Dashboard: React.FC<DashboardProps> = ({ data, leads: initialLeads, onUpdateDomain, onUpdateSEO, onDeploy }) => {
   const { analytics, config, deployments = [] } = data;
-  const [activeTab, setActiveTab] = useState<'insights' | 'crm' | 'deploy' | 'seo' | 'system'>('insights');
+  const [activeTab, setActiveTab] = useState<'insights' | 'crm' | 'deploy' | 'system'>('insights');
   const [leads, setLeads] = useState<Lead[]>(initialLeads || []);
-  const [domainInput, setDomainInput] = useState('');
   const [isBuilding, setIsBuilding] = useState(false);
   const [buildLogs, setBuildLogs] = useState<string[]>([]);
   const [deployUrl, setDeployUrl] = useState<string | null>(null);
@@ -72,7 +71,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, leads: initialLeads, onUpda
     });
   };
 
-  const vercelEnvString = `API_KEY=your_gemini_key\nSUPABASE_URL=${sbUrl}\nSUPABASE_ANON_KEY=your_anon_key`;
+  const vercelEnvString = `API_KEY=your_gemini_key\nSUPABASE_URL=https://pbcycjrriubmuownxujy.supabase.co\nSUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...`;
 
   const sqlCode = `-- 1. Create Projects Table
 CREATE TABLE IF NOT EXISTS projects (
@@ -100,18 +99,26 @@ CREATE TABLE IF NOT EXISTS leads (
   email TEXT NOT NULL,
   source TEXT CHECK (source IN ('newsletter', 'contact')),
   timestamp BIGINT NOT NULL
-);`;
+);
+
+-- 3. Enable RLS (Recommended)
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
+
+-- 4. Set Policies
+CREATE POLICY "Public insert leads" ON leads FOR INSERT WITH CHECK (true);
+CREATE POLICY "Project owner select" ON leads FOR SELECT USING (true);`;
 
   return (
     <div className="bg-[#0b0f1a] text-white min-h-[90vh] rounded-[3rem] overflow-hidden flex flex-col lg:flex-row shadow-2xl border border-white/5 font-sans animate-in zoom-in-95 duration-500">
       <aside className="w-full lg:w-64 bg-slate-900/30 border-r border-white/5 p-6 lg:p-8 flex flex-col gap-8 shrink-0">
-        <div className="text-[10px] font-black text-slate-600 uppercase tracking-[0.3em]">Infrastructure</div>
+        <div className="text-[10px] font-black text-slate-600 uppercase tracking-[0.3em]">Administrator</div>
         <nav className="flex flex-col gap-2">
           {[
             { id: 'insights', label: 'Performance', icon: '📊' },
             { id: 'crm', label: 'CRM / Leads', icon: '📇' },
             { id: 'deploy', label: 'Cloud Launch', icon: '🚀' },
-            { id: 'system', label: 'Dev Ops', icon: '⚙️' }
+            { id: 'system', label: 'Platform Setup', icon: '🛠️' }
           ].map(tab => (
             <button
               key={tab.id}
@@ -124,11 +131,11 @@ CREATE TABLE IF NOT EXISTS leads (
         </nav>
 
         <div className="mt-auto p-6 bg-white/5 rounded-3xl border border-white/5">
-           <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Supabase Status</p>
+           <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Cloud Infrastructure</p>
            <div className="flex items-center gap-3">
               <div className={`w-2 h-2 rounded-full ${hasSupabase ? 'bg-emerald-500' : 'bg-rose-500'} animate-pulse`}></div>
               <span className={`text-[10px] font-bold ${hasSupabase ? 'text-emerald-500' : 'text-rose-500'}`}>
-                {hasSupabase ? 'Cloud Link Active' : 'Offline Mode'}
+                {hasSupabase ? 'Supabase Linked' : 'Offline Engine'}
               </span>
            </div>
         </div>
@@ -140,15 +147,15 @@ CREATE TABLE IF NOT EXISTS leads (
             <h2 className="text-4xl font-black mb-10 tracking-tight">Growth Analytics</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
                <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/5 hover:border-indigo-500/50 transition-all">
-                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Realtime Users</p>
+                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Visits</p>
                   <div className="text-3xl font-black">{analytics?.visitors?.toLocaleString() || '1,200'}</div>
                </div>
                <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/5">
-                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Success Metric</p>
+                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Conversion</p>
                   <div className="text-3xl font-black text-indigo-400">{analytics?.conversionRate || '4.8%'}</div>
                </div>
                <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/5">
-                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Captured Leads</p>
+                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Sync Records</p>
                   <div className="text-3xl font-black text-emerald-400">{leads.length}</div>
                </div>
             </div>
@@ -166,38 +173,44 @@ CREATE TABLE IF NOT EXISTS leads (
 
         {activeTab === 'system' && (
           <div className="animate-in slide-in-from-bottom-4 duration-500 max-w-4xl">
-            <h2 className="text-4xl font-black mb-4 tracking-tight">Vercel Launch Center</h2>
-            <p className="text-slate-400 mb-12 font-medium">Follow these exact steps to deploy using the Supabase details you provided.</p>
+            <h2 className="text-4xl font-black mb-4 tracking-tight">Vercel Installation Wizard</h2>
+            <p className="text-slate-400 mb-12 font-medium">Follow these steps to deploy this entire platform to Vercel using your project credentials.</p>
 
             <div className="space-y-8">
               <div className="bg-white/5 p-10 rounded-[3rem] border border-white/10">
                 <div className="flex items-center gap-6 mb-8">
                   <div className="w-12 h-12 rounded-2xl bg-white text-black flex items-center justify-center font-black text-xl">1</div>
                   <div>
-                    <h3 className="text-xl font-black">Configure Vercel Env</h3>
-                    <p className="text-slate-500 text-sm">Add these to your Project Settings &gt; Environment Variables in Vercel.</p>
+                    <h3 className="text-xl font-black">Environment Configuration</h3>
+                    <p className="text-slate-500 text-sm">Add these to your **Vercel Project Settings** to link this builder to your cloud.</p>
                   </div>
                 </div>
                 
-                <div className="relative group">
-                  <pre className="bg-black/60 p-8 rounded-3xl font-mono text-[11px] text-white overflow-x-auto border border-white/5">
-                    {vercelEnvString}
-                  </pre>
-                  <button 
-                    onClick={() => navigator.clipboard.writeText(vercelEnvString)}
-                    className="absolute top-6 right-6 px-4 py-2 bg-indigo-600 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-500 transition-all"
-                  >
-                    Copy All Env
-                  </button>
+                <div className="grid grid-cols-1 gap-4 mb-6">
+                  <div className="p-6 bg-black/40 rounded-2xl border border-white/5 font-mono text-xs">
+                    <p className="text-indigo-400 mb-2 font-bold">SUPABASE_URL</p>
+                    <p className="opacity-80 break-all">https://pbcycjrriubmuownxujy.supabase.co</p>
+                  </div>
+                  <div className="p-6 bg-black/40 rounded-2xl border border-white/5 font-mono text-xs">
+                    <p className="text-indigo-400 mb-2 font-bold">SUPABASE_ANON_KEY</p>
+                    <p className="opacity-80 break-all truncate">eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</p>
+                  </div>
                 </div>
+
+                <button 
+                  onClick={() => navigator.clipboard.writeText(vercelEnvString)}
+                  className="w-full py-4 bg-white text-black rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-200 transition-all"
+                >
+                  Copy All Vercel Variables
+                </button>
               </div>
 
               <div className="bg-white/5 p-10 rounded-[3rem] border border-white/10">
                 <div className="flex items-center gap-6 mb-8">
                   <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl">2</div>
                   <div>
-                    <h3 className="text-xl font-black">Initialize Cloud Tables</h3>
-                    <p className="text-slate-500 text-sm">Run this SQL in your Supabase dashboard to enable database features.</p>
+                    <h3 className="text-xl font-black">Database Initialization</h3>
+                    <p className="text-slate-500 text-sm">Paste this into your **Supabase SQL Editor** to create the necessary tables.</p>
                   </div>
                 </div>
                 
@@ -218,8 +231,8 @@ CREATE TABLE IF NOT EXISTS leads (
                 <div className="flex items-center gap-6">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center font-black text-xl">3</div>
                   <div>
-                    <h3 className="text-xl font-black">Live Deployment</h3>
-                    <p className="text-slate-500 text-sm">Push your code to GitHub and connect it to Vercel. It's ready!</p>
+                    <h3 className="text-xl font-black">Go Live</h3>
+                    <p className="text-slate-500 text-sm">Once Vercel finishes the build, your platform is officially operational!</p>
                   </div>
                 </div>
               </div>
@@ -227,15 +240,15 @@ CREATE TABLE IF NOT EXISTS leads (
           </div>
         )}
 
-        {activeTab === 'crm' && (activeTab === 'crm' && (
+        {activeTab === 'crm' && (
           <div className="animate-in slide-in-from-bottom-4 duration-500">
-            <h2 className="text-4xl font-black mb-10 tracking-tight">Active Leads</h2>
+            <h2 className="text-4xl font-black mb-10 tracking-tight">Customer Leads</h2>
             <div className="bg-slate-900/50 rounded-[2.5rem] border border-white/5 overflow-hidden">
               <table className="w-full">
                 <thead className="bg-white/5">
                   <tr>
-                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Email Address</th>
-                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Capture Node</th>
+                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Email</th>
+                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Date Captured</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -246,14 +259,14 @@ CREATE TABLE IF NOT EXISTS leads (
                     </tr>
                   )) : (
                     <tr>
-                      <td colSpan={2} className="px-8 py-20 text-center text-slate-500 italic font-medium">Waiting for your first site visitor...</td>
+                      <td colSpan={2} className="px-8 py-20 text-center text-slate-500 italic font-medium">No leads captured yet.</td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
           </div>
-        ))}
+        )}
         
         {activeTab === 'deploy' && (
           <div className="animate-in slide-in-from-bottom-4 duration-500">
@@ -264,7 +277,7 @@ CREATE TABLE IF NOT EXISTS leads (
                 disabled={isBuilding} 
                 className="px-10 py-5 bg-indigo-600 hover:bg-indigo-500 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-2xl shadow-indigo-600/20 transition-all disabled:opacity-50"
               >
-                {isBuilding ? 'Syncing...' : 'Deploy Production Build'}
+                {isBuilding ? 'Syncing...' : 'Deploy Build'}
               </button>
             </div>
             {buildLogs.length > 0 && (
@@ -274,23 +287,23 @@ CREATE TABLE IF NOT EXISTS leads (
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               <div className="p-10 bg-white/5 rounded-[3rem] border border-white/5">
-                 <h4 className="font-black text-[10px] text-slate-500 uppercase tracking-widest mb-6">Static Assets Package</h4>
-                 <p className="text-sm text-slate-400 mb-8 leading-relaxed">Download a standalone HTML file containing your entire website including all AI generated styles and images.</p>
-                 <button onClick={() => exportService.download(exportService.generateHTML(data), 'production-site.html')} className="w-full py-4 bg-white text-slate-900 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-indigo-50 transition-all">Download Bundle</button>
+                 <h4 className="font-black text-[10px] text-slate-500 uppercase tracking-widest mb-6">Production Assets</h4>
+                 <p className="text-sm text-slate-400 mb-8 leading-relaxed">Download a single-file version of this generated site for offline use.</p>
+                 <button onClick={() => exportService.download(exportService.generateHTML(data), 'site-export.html')} className="w-full py-4 bg-white text-black rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-indigo-50 transition-all">Download Bundle</button>
               </div>
               <div className="p-10 bg-white/5 rounded-[3rem] border border-white/5">
-                 <h4 className="font-black text-[10px] text-slate-500 uppercase tracking-widest mb-6">Live URL Status</h4>
+                 <h4 className="font-black text-[10px] text-slate-500 uppercase tracking-widest mb-6">Preview Link</h4>
                  <div className="space-y-4">
                    {deployUrl ? (
                      <>
                        <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-emerald-500 font-bold text-xs truncate">
                          {deployUrl}
                        </div>
-                       <button onClick={() => window.open(deployUrl!, '_blank')} className="w-full py-4 bg-indigo-900/40 text-indigo-400 border border-indigo-400/20 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-400 hover:text-white transition-all">Open Preview</button>
+                       <button onClick={() => window.open(deployUrl!, '_blank')} className="w-full py-4 bg-indigo-900/40 text-indigo-400 border border-indigo-400/20 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-400 hover:text-white transition-all">View Live</button>
                      </>
                    ) : (
                      <div className="py-8 text-center text-slate-600 font-black text-[10px] uppercase tracking-widest border-2 border-dashed border-white/5 rounded-2xl">
-                       No active release
+                       Ready for build
                      </div>
                    )}
                  </div>
