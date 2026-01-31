@@ -254,7 +254,9 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
     features = [], 
     about = { title: 'Our Narrative', content: 'We redefine excellence through innovation and design.', imageUrl: '' }, 
     navigation = [],
+    testimonials = [],
     contact = { address: 'Silicon Valley, CA', email: 'hello@brand.ai', phone: '+1 555 000' },
+    footer = { tagline: 'Innovate the future today.' },
     groundedData = { location: '', phone: '', whatsapp: '', hours: '' }
   } = data || {};
 
@@ -568,6 +570,30 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
         </div>
       </section>
 
+      {testimonials.length > 0 && (
+        <section id="testimonials" className="reveal-section py-20 lg:py-32 bg-slate-900 text-white px-6 scroll-mt-24">
+          <div className="max-w-7xl mx-auto">
+            <h2 className="text-4xl lg:text-7xl font-black tracking-tighter mb-16 text-center">Trusted Everywhere.</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {testimonials.map((t, idx) => (
+                <div key={idx} className="bg-white/5 border border-white/10 p-8 lg:p-10 rounded-[2.5rem] backdrop-blur-xl">
+                  <p className="text-xl lg:text-2xl font-medium italic mb-10 leading-relaxed">"{t.quote}"</p>
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-800">
+                      <img src={`https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=facearea&facepad=2&w=100&h=100&q=80&sig=${idx}`} className="w-full h-full object-cover" alt={t.name} />
+                    </div>
+                    <div>
+                      <p className="font-black">{t.name}</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">{t.role}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <footer id="contact" className="reveal-section py-20 lg:py-32 px-6 border-t border-slate-100 scroll-mt-24">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 lg:gap-24">
           <div>
@@ -591,7 +617,7 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
           </div>
           <div className={`p-8 lg:p-12 ${getAestheticClasses()}`}>
              <h4 className="text-2xl lg:text-3xl font-black mb-4 lg:mb-6">Stay Updated</h4>
-             <p className="text-slate-500 font-medium mb-8 lg:mb-10 text-sm lg:text-base">Subscribe to receive exclusive insights and premium brand updates.</p>
+             <p className="text-slate-500 font-medium mb-8 lg:mb-10 text-sm lg:text-base">{footer.tagline}</p>
              <form onSubmit={handleSubscribe} className="space-y-4">
                <input 
                 required
