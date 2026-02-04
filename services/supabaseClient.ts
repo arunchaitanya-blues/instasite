@@ -1,16 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Access variables via Vite public env
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Read env variables exposed by Vite
+const supabaseUrl = import.meta.env.SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.SUPABASE_ANON_KEY;
 
-// Check for valid configuration (URL must be a string and start with https)
+// Check for valid configuration
 const isConfigured = !!(
   supabaseUrl &&
   typeof supabaseUrl === 'string' &&
   supabaseUrl.startsWith('https://') &&
   supabaseAnonKey &&
-  supabaseAnonKey.length > 50 // Anon keys are long JWTs
+  supabaseAnonKey.length > 50
 );
 
 export const supabaseConfig = {
@@ -30,7 +30,7 @@ export const supabase = isConfigured
         signInWithOtp: async () => ({
           data: null,
           error: new Error(
-            'Supabase is not configured yet. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+            'Supabase is not configured yet. Please set SUPABASE_URL and SUPABASE_ANON_KEY.'
           )
         }),
         signOut: async () => {},
