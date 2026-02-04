@@ -43,12 +43,12 @@ export async function generateWebsite(
   }
 
   // 2. Fallback to client-side (Local Dev or Direct Key environments)
-  const apiKey = process.env.API_KEY;
-  if (!apiKey) {
-    throw new Error("No API connection found. Please check your Vercel logs or set the API_KEY variable.");
+  // Fix: Use process.env.API_KEY directly as per Gemini SDK guidelines and to fix TS error
+  if (!process.env.API_KEY) {
+    throw new Error("No API connection found. Please check your environment configuration.");
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   
   const systemInstruction = `You are an elite web designer and copywriter. 
   Generate a comprehensive, premium landing page JSON for a business. 
@@ -173,7 +173,8 @@ export async function generateWebsite(
       }
     });
 
-    const result = JSON.parse(response.text);
+    // Fix: Access .text property directly as per Google GenAI guidelines
+    const result = JSON.parse(response.text || "{}");
     return result as WebsiteData;
   } catch (error: any) {
     console.error("Gemini Synthesis Error:", error);

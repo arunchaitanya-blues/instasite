@@ -8,7 +8,6 @@ export default defineConfig({
     host: '0.0.0.0',
   },
   plugins: [react()],
-  // Expose these env variables to the browser
   envPrefix: ['SUPABASE_', 'GEMINI_'],
   resolve: {
     alias: {

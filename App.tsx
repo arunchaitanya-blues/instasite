@@ -1,4 +1,4 @@
-import { supabaseConfig } from './services/supabase';
+
 import React, { useState, useEffect } from 'react';
 import Builder from './components/Builder';
 import Renderer from './components/Renderer';
@@ -7,7 +7,6 @@ import AuthModal from './components/AuthModal';
 import { generateWebsite, generateAIImage } from './services/geminiService';
 import { dbService } from './services/dbService';
 import { WebsiteData, BuildStatus, Lead, User, Domain } from './types';
-console.log('Supabase config:', supabaseConfig);
 
 const App: React.FC = () => {
   const [status, setStatus] = useState<BuildStatus>('idle');

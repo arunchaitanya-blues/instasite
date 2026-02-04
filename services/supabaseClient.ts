@@ -1,8 +1,9 @@
+
 import { createClient } from '@supabase/supabase-js';
 
-// Read env variables exposed by Vite
-const supabaseUrl = import.meta.env.SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.SUPABASE_ANON_KEY;
+// Fix: Use process.env instead of import.meta.env to resolve TypeScript error in this environment
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 
 // Check for valid configuration
 const isConfigured = !!(
@@ -38,7 +39,7 @@ export const supabase = isConfigured
           data: { subscription: { unsubscribe: () => {} } }
         })
       },
-      from: (table: string) => ({
+      from: (_table: string) => ({
         select: () => ({
           order: () => ({
             eq: () => Promise.resolve({ data: [], error: null }),
