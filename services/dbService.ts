@@ -1,3 +1,4 @@
+
 import { Lead, User, WebsiteData } from "../types";
 import { supabase } from "./supabaseClient";
 
@@ -76,10 +77,30 @@ export const dbService = {
 
   saveLead: async (email: string, source: 'newsletter' | 'contact', projectId: string): Promise<Lead> => {
     const newLead = { email, source, project_id: projectId, timestamp: Date.now() };
+    
+    // 1. Try to fetch project details to get owner email
+    const project = await dbService.getProjectById(projectId);
+    
+    // 2. Trigger SMTP Email (Fire and Forget)
+    if (project?.contact?.email) {
+      fetch('/api/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: project.contact.email, // Send to the site owner
+          subject: `New Lead from ${project.config.businessName}`,
+          text: `You have a new submission!\n\nSource: ${source}\nEmail: ${email}\n\nCheck your dashboard for more details.`
+        })
+      }).catch(err => console.warn("Failed to send notification email:", err));
+    }
+
     try {
       const { data } = await supabase.from('leads').insert([newLead]).select().single();
       return data as Lead;
-    } catch { return { ...newLead, id: Math.random().toString(36).substr(2, 9) } as any; }
+    } catch { 
+      // Fallback for offline mode or guest users
+      return { ...newLead, id: Math.random().toString(36).substr(2, 9) } as any; 
+    }
   },
 
   saveProject: async (website: WebsiteData) => {

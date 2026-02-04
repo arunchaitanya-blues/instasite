@@ -1,58 +1,57 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-// Robust environment variable accessor
-const getEnv = (key: string): string => {
-  const variants = [
-    key,
-    `VITE_${key}`,
-    `NEXT_PUBLIC_${key}`,
-    `REACT_APP_${key}`
-  ];
+// Access environment variables explicitly to ensure Vite replaces them at build time.
+// Dynamic access (e.g. import.meta.env[key]) fails in production builds because 
+// bundlers replace `import.meta.env.KEY` string literals.
 
-  let value = '';
-
-  // 1. Check import.meta.env (Vite)
-  try {
+const getSupabaseUrl = () => {
+  // @ts-ignore
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
     // @ts-ignore
-    if (typeof import.meta !== 'undefined' && import.meta.env) {
-      for (const v of variants) {
-        // @ts-ignore
-        if (import.meta.env[v]) {
-          // @ts-ignore
-          value = import.meta.env[v];
-          break;
-        }
-      }
-    }
-  } catch (e) {}
-
-  if (value) return value;
-
-  // 2. Check process.env (Node/Vercel build)
-  try {
-    if (typeof process !== 'undefined' && process.env) {
-      for (const v of variants) {
-        if ((process.env as any)[v]) {
-          value = (process.env as any)[v];
-          break;
-        }
-      }
-    }
-  } catch (e) {}
-
-  return value || '';
+    if (import.meta.env.SUPABASE_URL) return import.meta.env.SUPABASE_URL;
+    // @ts-ignore
+    if (import.meta.env.VITE_SUPABASE_URL) return import.meta.env.VITE_SUPABASE_URL;
+    // @ts-ignore
+    if (import.meta.env.NEXT_PUBLIC_SUPABASE_URL) return import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
+  }
+  // Fallback for Node/Server environments
+  if (typeof process !== 'undefined' && process.env) {
+    if (process.env.SUPABASE_URL) return process.env.SUPABASE_URL;
+    if (process.env.VITE_SUPABASE_URL) return process.env.VITE_SUPABASE_URL;
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL) return process.env.NEXT_PUBLIC_SUPABASE_URL;
+  }
+  return '';
 };
 
-const supabaseUrl = getEnv('SUPABASE_URL');
-const supabaseAnonKey = getEnv('SUPABASE_ANON_KEY');
+const getSupabaseAnonKey = () => {
+  // @ts-ignore
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
+    // @ts-ignore
+    if (import.meta.env.SUPABASE_ANON_KEY) return import.meta.env.SUPABASE_ANON_KEY;
+    // @ts-ignore
+    if (import.meta.env.VITE_SUPABASE_ANON_KEY) return import.meta.env.VITE_SUPABASE_ANON_KEY;
+    // @ts-ignore
+    if (import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  }
+  // Fallback for Node/Server environments
+  if (typeof process !== 'undefined' && process.env) {
+    if (process.env.SUPABASE_ANON_KEY) return process.env.SUPABASE_ANON_KEY;
+    if (process.env.VITE_SUPABASE_ANON_KEY) return process.env.VITE_SUPABASE_ANON_KEY;
+    if (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  }
+  return '';
+};
 
-// Relaxed configuration check: just ensure they exist
-const isConfigured = !!(supabaseUrl && supabaseAnonKey && supabaseUrl !== 'undefined');
+const supabaseUrl = getSupabaseUrl();
+const supabaseAnonKey = getSupabaseAnonKey();
+
+// Check if configured
+const isConfigured = !!(supabaseUrl && supabaseAnonKey && supabaseUrl !== 'undefined' && !supabaseUrl.includes('your_supabase_project_url'));
 
 if (!isConfigured) {
-  console.warn(`Supabase Config Missing. 
-    URL found: ${!!supabaseUrl} 
+  console.warn(`Supabase Config Missing or Invalid. 
+    URL found: ${!!supabaseUrl} (${supabaseUrl ? 'Set' : 'Empty'})
     Key found: ${!!supabaseAnonKey}
     Please check your .env file or Vercel Environment Variables.
     Required: SUPABASE_URL, SUPABASE_ANON_KEY`);

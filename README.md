@@ -1,3 +1,4 @@
+
 # 🚀 InstantSite AI Builder - Platform Deployment Guide
 
 This repository contains the full source code for the InstantSite AI platform. To host your own version of this builder on Vercel, follow these steps.
@@ -7,6 +8,7 @@ This repository contains the full source code for the InstantSite AI platform. T
 - A **Vercel** account (connected to your GitHub).
 - A **Google Gemini API Key** ([Get it here](https://aistudio.google.com/app/apikey)).
 - A **Supabase** Project ([Create one here](https://supabase.com/)).
+- A **Mailtrap** Account (for SMTP Emails).
 
 ## 2. Deployment Steps
 
@@ -27,6 +29,7 @@ In Vercel project settings, add:
 | `API_KEY` | *Your Google Gemini API Key* |
 | `SUPABASE_URL` | *Your Supabase Project URL* |
 | `SUPABASE_ANON_KEY` | *Your Supabase Anon Key* |
+| `MAILTRAP_TOKEN` | *Your Mailtrap API Token* |
 
 ### Step D: Initialize Database
 1. Go to your **Supabase Dashboard**.
@@ -44,7 +47,15 @@ To allow users to log in:
 ## 3. Local Development
 1. Create a `.env` file in the root.
 2. Add the variables from Step C.
-3. Start your dev server.
+3. **Install Dependencies Automatically**:
+   ```bash
+   npm install
+   ```
+   This command reads `package.json` and installs all required libraries, including `nodemailer` for email functionality.
+4. Start your dev server:
+   ```bash
+   npm run dev
+   ```
 
 ---
 *Built with InstantSite AI Infrastructure*

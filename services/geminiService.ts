@@ -3,29 +3,30 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
 /**
- * Robust environment variable accessor for API Keys
+ * Robust environment variable accessor for API Keys.
+ * Uses explicit access to ensure bundlers (Vite/Webpack) replace variables correctly.
  */
 const getApiKey = (): string | undefined => {
-  const keys = ['API_KEY', 'VITE_API_KEY', 'NEXT_PUBLIC_API_KEY', 'REACT_APP_API_KEY'];
-  
-  // 1. Check process.env
-  try {
-    if (typeof process !== 'undefined' && process.env) {
-      for (const k of keys) {
-        if ((process.env as any)[k]) return (process.env as any)[k];
-      }
-    }
-  } catch (e) {}
+  // 1. Check import.meta.env (Vite)
+  // @ts-ignore
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
+    // @ts-ignore
+    if (import.meta.env.API_KEY) return import.meta.env.API_KEY;
+    // @ts-ignore
+    if (import.meta.env.VITE_API_KEY) return import.meta.env.VITE_API_KEY;
+    // @ts-ignore
+    if (import.meta.env.NEXT_PUBLIC_API_KEY) return import.meta.env.NEXT_PUBLIC_API_KEY;
+    // @ts-ignore
+    if (import.meta.env.REACT_APP_API_KEY) return import.meta.env.REACT_APP_API_KEY;
+  }
 
-  // 2. Check import.meta.env
-  try {
-    const meta = (import.meta as any).env;
-    if (meta) {
-      for (const k of keys) {
-        if (meta[k]) return meta[k];
-      }
-    }
-  } catch (e) {}
+  // 2. Check process.env (Node/Vercel)
+  if (typeof process !== 'undefined' && process.env) {
+    if (process.env.API_KEY) return process.env.API_KEY;
+    if (process.env.VITE_API_KEY) return process.env.VITE_API_KEY;
+    if (process.env.NEXT_PUBLIC_API_KEY) return process.env.NEXT_PUBLIC_API_KEY;
+    if (process.env.REACT_APP_API_KEY) return process.env.REACT_APP_API_KEY;
+  }
   
   return undefined;
 };
