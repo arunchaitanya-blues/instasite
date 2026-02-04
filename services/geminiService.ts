@@ -1,5 +1,34 @@
+
 import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
+
+/**
+ * Robust environment variable accessor for API Keys
+ */
+const getApiKey = (): string | undefined => {
+  const keys = ['API_KEY', 'VITE_API_KEY', 'NEXT_PUBLIC_API_KEY', 'REACT_APP_API_KEY'];
+  
+  // 1. Check process.env
+  try {
+    if (typeof process !== 'undefined' && process.env) {
+      for (const k of keys) {
+        if ((process.env as any)[k]) return (process.env as any)[k];
+      }
+    }
+  } catch (e) {}
+
+  // 2. Check import.meta.env
+  try {
+    const meta = (import.meta as any).env;
+    if (meta) {
+      for (const k of keys) {
+        if (meta[k]) return meta[k];
+      }
+    }
+  } catch (e) {}
+  
+  return undefined;
+};
 
 /**
  * Returns a high-quality stock image URL based on the provided keywords.
@@ -28,6 +57,7 @@ export async function generateWebsite(
 ): Promise<WebsiteData> {
   const activeModel = modelName || 'gemini-3-flash-preview';
 
+  // 1. Try to use the serverless backend first (avoids exposing key if possible)
   try {
     const response = await fetch('/api/gemini', {
       method: 'POST',
@@ -42,8 +72,8 @@ export async function generateWebsite(
     console.warn("Backend API not reachable, falling back to direct client synthesis.");
   }
 
-  // Safely check for API Key without crashing if process is undefined
-  const apiKey = typeof process !== 'undefined' ? process.env.API_KEY : undefined;
+  // 2. Fallback to client-side generation
+  const apiKey = getApiKey();
   
   if (!apiKey) {
     throw new Error("No API connection found. Please check your environment configuration (API_KEY).");

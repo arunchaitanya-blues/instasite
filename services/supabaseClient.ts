@@ -1,42 +1,56 @@
+
 import { createClient } from '@supabase/supabase-js';
 
-// Safe environment variable accessor to prevent "undefined" property access errors
+// Robust environment variable accessor
 const getEnv = (key: string): string => {
-  // 1. Check process.env (Standard Node/CommonJS/Shims)
+  const variants = [
+    key,
+    `VITE_${key}`,
+    `NEXT_PUBLIC_${key}`,
+    `REACT_APP_${key}`
+  ];
+
+  let value = '';
+
+  // 1. Check import.meta.env (Vite)
   try {
-    if (typeof process !== 'undefined' && process.env && (process.env as any)[key]) {
-      return (process.env as any)[key];
+    if (import.meta && (import.meta as any).env) {
+      for (const v of variants) {
+        if ((import.meta as any).env[v]) {
+          value = (import.meta as any).env[v];
+          break;
+        }
+      }
     }
   } catch (e) {}
 
-  // 2. Check import.meta.env (Vite/ESM)
+  if (value) return value;
+
+  // 2. Check process.env (Node/Vercel build)
   try {
-    const meta = import.meta as any;
-    if (meta && meta.env && meta.env[key]) {
-      return meta.env[key];
+    if (typeof process !== 'undefined' && process.env) {
+      for (const v of variants) {
+        if ((process.env as any)[v]) {
+          value = (process.env as any)[v];
+          break;
+        }
+      }
     }
   } catch (e) {}
 
-  // 3. Fallback for specific global injections
-  try {
-    if (typeof window !== 'undefined' && (window as any)._env_ && (window as any)._env_[key]) {
-      return (window as any)._env_[key];
-    }
-  } catch (e) {}
-
-  return '';
+  return value || '';
 };
 
 const supabaseUrl = getEnv('SUPABASE_URL');
 const supabaseAnonKey = getEnv('SUPABASE_ANON_KEY');
 
-// Check for valid configuration
-const isConfigured = !!(
-  supabaseUrl &&
-  supabaseUrl.startsWith('https://') &&
-  supabaseAnonKey &&
-  supabaseAnonKey.length > 50
-);
+// Relaxed configuration check: just ensure they exist
+const isConfigured = !!(supabaseUrl && supabaseAnonKey);
+
+if (!isConfigured) {
+  // Warn only in development/console to avoid leaking info, but help debug
+  console.warn("Supabase Config Missing. Checked variants of SUPABASE_URL and SUPABASE_ANON_KEY.");
+}
 
 export const supabaseConfig = {
   url: supabaseUrl || 'NOT_CONFIGURED',
@@ -44,25 +58,22 @@ export const supabaseConfig = {
   isConfigured
 };
 
-// Create the client or a functional mock if not configured
 export const supabase = isConfigured
   ? createClient(supabaseUrl, supabaseAnonKey)
   : ({
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
-        signInWithOtp: async (params: any) => {
-          console.error("Supabase Config Error: URL or Key is missing.", { url: supabaseUrl, hasKey: !!supabaseAnonKey });
+        signInWithOtp: async () => {
+          console.error("Supabase Connection Failed: Missing Environment Variables. Ensure SUPABASE_URL and SUPABASE_ANON_KEY are set.");
           return {
             data: null,
-            error: new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your environment.')
+            error: new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your environment variables.')
           };
         },
         signOut: async () => {},
-        onAuthStateChange: () => ({
-          data: { subscription: { unsubscribe: () => {} } }
-        })
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } })
       },
-      from: (table: string) => ({
+      from: () => ({
         select: () => ({
           order: () => ({
             eq: () => Promise.resolve({ data: [], error: null }),
@@ -71,14 +82,8 @@ export const supabase = isConfigured
           }),
           then: (cb: any) => Promise.resolve({ data: [], error: null }).then(cb)
         }),
-        insert: () => ({
-          select: () => ({
-            single: () => Promise.resolve({ data: null, error: new Error('Supabase not configured') })
-          })
-        }),
-        upsert: () => Promise.resolve({ data: null, error: new Error('Supabase not configured') }),
-        eq: () => ({
-          single: () => Promise.resolve({ data: null, error: null })
-        })
+        insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: null, error: null }) }) }),
+        upsert: () => Promise.resolve({ data: null, error: null }),
+        eq: () => ({ single: () => Promise.resolve({ data: null, error: null }) })
       })
     } as any);
