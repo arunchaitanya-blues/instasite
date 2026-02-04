@@ -1,4 +1,3 @@
-
 import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
@@ -25,31 +24,32 @@ export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3"
  */
 export async function generateWebsite(
   userInput: string,
-  modelName: string = "gemini-3-pro-preview"
+  modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
-  // 1. Try to use the serverless backend first (Secure Deployment Path)
+  // Use 'gemini-3-flash-preview' for lightning speed (under a minute)
+  const activeModel = modelName || 'gemini-3-flash-preview';
+
+  // 1. Try to use the serverless backend first
   try {
     const response = await fetch('/api/gemini', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userInput, modelName })
+      body: JSON.stringify({ userInput, modelName: activeModel })
     });
     
     if (response.ok) {
       return await response.json();
     }
   } catch (error) {
-    console.warn("Backend API not reachable, attempting client-side synthesis.");
+    console.warn("Backend API not reachable, falling back to client-side synthesis.");
   }
 
-  // 2. Fallback to client-side (Local Dev or Direct Key environments)
-  // Use process.env.API_KEY as per Google GenAI SDK requirements to fix ImportMeta.env error
-  const apiKey = process.env.API_KEY;
-  if (!apiKey) {
-    throw new Error("No API connection found. Please check your environment configuration.");
+  // 2. Client-side initialization using exclusively process.env.API_KEY
+  if (!process.env.API_KEY) {
+    throw new Error("Gemini API Key is missing. Please set the API_KEY environment variable.");
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   
   const systemInstruction = `You are an elite web designer and copywriter. 
   Generate a comprehensive, premium landing page JSON for a business. 
@@ -61,7 +61,7 @@ export async function generateWebsite(
 
   try {
     const response = await ai.models.generateContent({
-      model: modelName,
+      model: activeModel,
       contents: prompt,
       config: {
         systemInstruction,

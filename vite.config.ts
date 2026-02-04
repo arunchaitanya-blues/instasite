@@ -8,7 +8,7 @@ export default defineConfig({
     host: '0.0.0.0',
   },
   plugins: [react()],
-  envPrefix: ['SUPABASE_', 'GEMINI_'],
+  envPrefix: ['SUPABASE_', 'GEMINI_', 'API_'],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),
