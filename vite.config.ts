@@ -1,19 +1,24 @@
-
-import path from 'path';
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import path from "path";
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   server: {
     port: 3000,
-    host: '0.0.0.0',
+    host: "0.0.0.0",
   },
+
   plugins: [react()],
-  // Expose env vars starting with these prefixes to the client
-  envPrefix: ['SUPABASE_', 'GEMINI_', 'API_', 'VITE_', 'NEXT_PUBLIC_'],
+
+  /**
+   * Only expose frontend-safe env variables.
+   * DO NOT expose SMTP / secrets here.
+   */
+  envPrefix: ["VITE_", "SUPABASE_", "GEMINI_"],
+
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, '.'),
+      "@": path.resolve(__dirname, "."),
     },
   },
 });
