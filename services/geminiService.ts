@@ -4,10 +4,8 @@ import { WebsiteData } from "../types";
 
 /**
  * Robust environment variable accessor for API Keys.
- * Uses explicit access to ensure bundlers (Vite/Webpack) replace variables correctly.
  */
 const getApiKey = (): string | undefined => {
-  // 1. Check import.meta.env (Vite)
   // @ts-ignore
   if (typeof import.meta !== 'undefined' && import.meta.env) {
     // @ts-ignore
@@ -16,16 +14,12 @@ const getApiKey = (): string | undefined => {
     if (import.meta.env.VITE_API_KEY) return import.meta.env.VITE_API_KEY;
     // @ts-ignore
     if (import.meta.env.NEXT_PUBLIC_API_KEY) return import.meta.env.NEXT_PUBLIC_API_KEY;
-    // @ts-ignore
-    if (import.meta.env.REACT_APP_API_KEY) return import.meta.env.REACT_APP_API_KEY;
   }
 
-  // 2. Check process.env (Node/Vercel)
   if (typeof process !== 'undefined' && process.env) {
     if (process.env.API_KEY) return process.env.API_KEY;
     if (process.env.VITE_API_KEY) return process.env.VITE_API_KEY;
     if (process.env.NEXT_PUBLIC_API_KEY) return process.env.NEXT_PUBLIC_API_KEY;
-    if (process.env.REACT_APP_API_KEY) return process.env.REACT_APP_API_KEY;
   }
   
   return undefined;
@@ -58,11 +52,13 @@ export async function generateWebsite(
 ): Promise<WebsiteData> {
   const activeModel = modelName || 'gemini-3-flash-preview';
 
-  // 1. Try to use the serverless backend first (avoids exposing key if possible)
-  // We add a timeout controller. If the server is cold or slow (>8s), we fall back to client immediately.
+  // 1. Try to use the serverless backend first
+  // TIMEOUT STRATEGY: 9000ms. 
+  // Vercel Hobby Functions timeout at 10s. We must fail BEFORE the platform kills us
+  // so we can fallback to client-side generation.
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
+    const timeoutId = setTimeout(() => controller.abort(), 9000); 
 
     const response = await fetch('/api/gemini', {
       method: 'POST',
@@ -77,26 +73,22 @@ export async function generateWebsite(
       return await response.json();
     }
   } catch (error) {
-    console.warn("Backend API not reachable or timed out, falling back to direct client synthesis.");
+    console.warn("Backend API not reachable or timed out (9s). Falling back to client-side synthesis.");
   }
 
   // 2. Fallback to client-side generation
   const apiKey = getApiKey();
   
   if (!apiKey) {
-    throw new Error("No API connection found. Please check your environment configuration (API_KEY).");
+    throw new Error("API Key missing. Please check your environment configuration (API_KEY).");
   }
 
   const ai = new GoogleGenAI({ apiKey });
   
-  const systemInstruction = `You are an elite web designer and copywriter. 
-  Generate a comprehensive, premium landing page JSON for a business. 
-  The response must be strictly valid JSON according to the schema.
-  Focus on high-conversion copy, professional aesthetic configurations, and semantic section naming.
-  Ensure copy is specific to the user's request, avoiding generic placeholders.`;
+  const systemInstruction = `Generate a comprehensive landing page JSON for a business. 
+  Strictly valid JSON. High-conversion copy. Modern aesthetics.`;
 
-  const prompt = `COMMAND: Generate a comprehensive landing page JSON for a brand named or described as: "${userInput}".
-  Use professional hex codes for colors and descriptive keywords for imagery.`;
+  const prompt = `COMMAND: Generate landing page for: "${userInput}".`;
 
   try {
     const response = await ai.models.generateContent({
@@ -115,9 +107,9 @@ export async function generateWebsite(
                 secondaryColor: { type: Type.STRING },
                 businessName: { type: Type.STRING },
                 logoText: { type: Type.STRING },
-                layoutVariant: { type: Type.STRING, description: "One of: centered, split, minimal, reverse-split, glass-hero" },
-                aesthetic: { type: Type.STRING, description: "One of: glass, bold, soft" },
-                fontFamily: { type: Type.STRING, description: "One of: sans-serif, serif, mono, cursive" },
+                layoutVariant: { type: Type.STRING, description: "centered, split, minimal, reverse-split, glass-hero" },
+                aesthetic: { type: Type.STRING, description: "glass, bold, soft" },
+                fontFamily: { type: Type.STRING },
                 seoDescription: { type: Type.STRING }
               },
               required: ["primaryColor", "businessName", "logoText", "layoutVariant", "aesthetic", "fontFamily"]
@@ -128,7 +120,7 @@ export async function generateWebsite(
                 title: { type: Type.STRING },
                 subtitle: { type: Type.STRING },
                 ctaText: { type: Type.STRING },
-                imageUrl: { type: Type.STRING, description: "3 keywords for image search" }
+                imageUrl: { type: Type.STRING, description: "3 keywords for image" }
               },
               required: ["title", "subtitle", "ctaText", "imageUrl"]
             },
@@ -149,7 +141,7 @@ export async function generateWebsite(
                 properties: {
                   title: { type: Type.STRING },
                   description: { type: Type.STRING },
-                  icon: { type: Type.STRING, description: "single emoji" }
+                  icon: { type: Type.STRING }
                 }
               }
             },
@@ -158,7 +150,7 @@ export async function generateWebsite(
               properties: {
                 title: { type: Type.STRING },
                 content: { type: Type.STRING },
-                imageUrl: { type: Type.STRING, description: "3 keywords for image search" }
+                imageUrl: { type: Type.STRING }
               },
               required: ["title", "content", "imageUrl"]
             },
@@ -208,7 +200,7 @@ export async function generateWebsite(
               }
             }
           },
-          required: ["config", "hero", "navigation", "features", "about", "contact", "footer", "analytics"]
+          required: ["config", "hero", "navigation", "features", "about", "contact", "footer"]
         }
       }
     });

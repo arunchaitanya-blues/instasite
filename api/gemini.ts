@@ -17,14 +17,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
-    const systemInstruction = `You are an elite web designer and copywriter known for winning Awwwards.
-    Generate a comprehensive, premium landing page JSON for a business.
-    CRITICAL: The response must be strictly valid JSON fitting the provided schema.
-    Focus on high-conversion copy, professional aesthetic configurations, and unique, non-generic section content.
-    Do not use placeholder text like "Lorem Ipsum". Write real, compelling copy.`;
+    // Simplified instruction for speed
+    const systemInstruction = `Generate a modern, high-quality landing page JSON.
+    Use real, compelling copy (no Lorem Ipsum).
+    Focus on conversion and aesthetics.
+    Return strictly valid JSON matching the schema.`;
 
-    const prompt = `COMMAND: Generate a comprehensive premium landing page JSON for: "${userInput}".
-    Ensure the color palette is sophisticated and the layout is modern.`;
+    const prompt = `Create a landing page for: "${userInput}".`;
 
     const response = await ai.models.generateContent({
       model: modelName || "gemini-3-flash-preview",
@@ -32,6 +31,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       config: {
         systemInstruction,
         responseMimeType: "application/json",
+        // Using a schema is good, but for speed, we ensure the model doesn't over-think
         responseSchema: {
           type: Type.OBJECT,
           properties: {
@@ -42,12 +42,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 secondaryColor: { type: Type.STRING },
                 businessName: { type: Type.STRING },
                 logoText: { type: Type.STRING },
-                layoutVariant: { type: Type.STRING, description: "One of: centered, split, minimal, reverse-split, glass-hero" },
-                aesthetic: { type: Type.STRING, description: "One of: glass, bold, soft" },
-                fontFamily: { type: Type.STRING, description: "One of: sans-serif, serif, mono, cursive" },
+                layoutVariant: { type: Type.STRING, description: "centered, split, minimal, reverse-split, glass-hero" },
+                aesthetic: { type: Type.STRING, description: "glass, bold, soft" },
+                fontFamily: { type: Type.STRING },
                 seoDescription: { type: Type.STRING }
               },
-              required: ["primaryColor", "businessName", "logoText", "layoutVariant", "aesthetic", "fontFamily"]
+              required: ["primaryColor", "businessName", "layoutVariant", "aesthetic"]
             },
             hero: {
               type: Type.OBJECT,
@@ -55,7 +55,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 title: { type: Type.STRING },
                 subtitle: { type: Type.STRING },
                 ctaText: { type: Type.STRING },
-                imageUrl: { type: Type.STRING, description: "3 specific keywords for image search" }
+                imageUrl: { type: Type.STRING, description: "3 keywords for unsplash" }
               },
               required: ["title", "subtitle", "ctaText", "imageUrl"]
             },
@@ -76,7 +76,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 properties: {
                   title: { type: Type.STRING },
                   description: { type: Type.STRING },
-                  icon: { type: Type.STRING, description: "single emoji" }
+                  icon: { type: Type.STRING, description: "emoji" }
                 }
               }
             },
@@ -85,7 +85,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               properties: {
                 title: { type: Type.STRING },
                 content: { type: Type.STRING },
-                imageUrl: { type: Type.STRING, description: "3 specific keywords for image search" }
+                imageUrl: { type: Type.STRING }
               },
               required: ["title", "content", "imageUrl"]
             },
@@ -108,7 +108,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 email: { type: Type.STRING },
                 phone: { type: Type.STRING }
               },
-              required: ["address", "email", "phone"]
+              required: ["email"]
             },
             footer: {
               type: Type.OBJECT,
@@ -135,7 +135,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               }
             }
           },
-          required: ["config", "hero", "navigation", "features", "about", "contact", "footer", "analytics"]
+          required: ["config", "hero", "navigation", "features", "about", "contact", "footer"]
         }
       }
     });
