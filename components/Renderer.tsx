@@ -238,9 +238,9 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
   const [isSuccess, setIsSuccess] = useState(false);
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
 
-  const { 
-    id,
-    config = {
+  // Destructure with Safe Defaults for NULL values (|| handles null & undefined)
+  const id = data?.id || 'preview';
+  const config = data?.config || {
       primaryColor: '#6366f1',
       secondaryColor: '#f8fafc',
       fontFamily: 'sans-serif',
@@ -249,16 +249,15 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
       seoDescription: 'Premium Experience',
       layoutVariant: 'centered',
       aesthetic: 'glass'
-    }, 
-    hero = { title: 'Elevate Your Digital Presence', subtitle: 'Crafting future-ready solutions for bold brands.', ctaText: 'Get Started', imageUrl: '' }, 
-    features = [], 
-    about = { title: 'Our Narrative', content: 'We redefine excellence through innovation and design.', imageUrl: '' }, 
-    navigation = [],
-    testimonials = [],
-    contact = { address: 'Silicon Valley, CA', email: 'hello@brand.ai', phone: '+1 555 000' },
-    footer = { tagline: 'Innovate the future today.' },
-    groundedData = { location: '', phone: '', whatsapp: '', hours: '' }
-  } = data || {};
+  };
+  const hero = data?.hero || { title: 'Elevate Your Digital Presence', subtitle: 'Crafting future-ready solutions for bold brands.', ctaText: 'Get Started', imageUrl: '' };
+  const features = data?.features || [];
+  const about = data?.about || { title: 'Our Narrative', content: 'We redefine excellence through innovation and design.', imageUrl: '' };
+  const navigation = data?.navigation || [];
+  const testimonials = data?.testimonials || [];
+  const contact = data?.contact || { address: 'Silicon Valley, CA', email: 'hello@brand.ai', phone: '+1 555 000' };
+  const footer = data?.footer || { tagline: 'Innovate the future today.' };
+  const groundedData = data?.groundedData || { location: '', phone: '', whatsapp: '', hours: '' };
 
   const primaryColor = config.primaryColor || '#6366f1';
 

@@ -14,10 +14,13 @@ const getEnv = (key: string): string => {
 
   // 1. Check import.meta.env (Vite)
   try {
-    if (import.meta && (import.meta as any).env) {
+    // @ts-ignore
+    if (typeof import.meta !== 'undefined' && import.meta.env) {
       for (const v of variants) {
-        if ((import.meta as any).env[v]) {
-          value = (import.meta as any).env[v];
+        // @ts-ignore
+        if (import.meta.env[v]) {
+          // @ts-ignore
+          value = import.meta.env[v];
           break;
         }
       }
@@ -45,11 +48,14 @@ const supabaseUrl = getEnv('SUPABASE_URL');
 const supabaseAnonKey = getEnv('SUPABASE_ANON_KEY');
 
 // Relaxed configuration check: just ensure they exist
-const isConfigured = !!(supabaseUrl && supabaseAnonKey);
+const isConfigured = !!(supabaseUrl && supabaseAnonKey && supabaseUrl !== 'undefined');
 
 if (!isConfigured) {
-  // Warn only in development/console to avoid leaking info, but help debug
-  console.warn("Supabase Config Missing. Checked variants of SUPABASE_URL and SUPABASE_ANON_KEY.");
+  console.warn(`Supabase Config Missing. 
+    URL found: ${!!supabaseUrl} 
+    Key found: ${!!supabaseAnonKey}
+    Please check your .env file or Vercel Environment Variables.
+    Required: SUPABASE_URL, SUPABASE_ANON_KEY`);
 }
 
 export const supabaseConfig = {
@@ -64,10 +70,10 @@ export const supabase = isConfigured
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
         signInWithOtp: async () => {
-          console.error("Supabase Connection Failed: Missing Environment Variables. Ensure SUPABASE_URL and SUPABASE_ANON_KEY are set.");
+          console.error("Supabase Connection Failed: Missing Environment Variables.");
           return {
             data: null,
-            error: new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your environment variables.')
+            error: new Error('System not configured. You can continue as Guest.')
           };
         },
         signOut: async () => {},
