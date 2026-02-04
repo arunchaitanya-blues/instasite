@@ -22,8 +22,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, leads: initialLeads, onUpda
   const [deployUrl, setDeployUrl] = useState<string | null>(null);
   const logEndRef = useRef<HTMLDivElement>(null);
 
-  const hasGemini = !!process.env.API_KEY;
-  const { isConfigured: hasSupabase, url: sbUrl } = supabaseConfig;
+  const { isConfigured: hasSupabase } = supabaseConfig;
 
   useEffect(() => {
     const fetchLeads = async () => {
@@ -31,7 +30,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, leads: initialLeads, onUpda
       setLeads(fetchedLeads);
     };
     fetchLeads();
-  }, [initialLeads, data.id]);
+  }, [initialLeads, data.id, activeTab]);
 
   useEffect(() => {
     if (logEndRef.current) logEndRef.current.scrollIntoView({ behavior: 'smooth' });
@@ -76,9 +75,18 @@ const Dashboard: React.FC<DashboardProps> = ({ data, leads: initialLeads, onUpda
   };
 
   const envVars = [
-    { key: 'API_KEY', value: '', placeholder: 'Get from aistudio.google.com' },
-    { key: 'SUPABASE_URL', value: 'https://pbcycjrriubmuownxujy.supabase.co' },
-    { key: 'SUPABASE_ANON_KEY', value: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBiY3ljanJyaXVibXVvd254dWp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzk4NzYyNzAsImV4cCI6MjA1NTQ1MjI3MH0.T3fG-O0v6m6U8H-V5-oE7-zP7z-X5-oE7-zP7z-X5-o' }
+    { 
+      key: 'SUPABASE_URL', 
+      description: 'Your Project Endpoint', 
+      example: 'https://xxxx.supabase.co',
+      check: (val: string) => val.startsWith('https://') 
+    },
+    { 
+      key: 'SUPABASE_ANON_KEY', 
+      description: 'The Public API Key', 
+      example: 'eyJhbGciOiJIUzI1Ni...', 
+      check: (val: string) => val.length > 50 
+    }
   ];
 
   const sqlCode = `-- Paste this in Supabase SQL Editor
@@ -92,6 +100,7 @@ CREATE TABLE IF NOT EXISTS projects (
   features JSONB,
   about JSONB,
   contact JSONB,
+  footer JSONB,
   analytics JSONB,
   generationTime INT,
   domain JSONB,
@@ -117,7 +126,7 @@ CREATE TABLE IF NOT EXISTS leads (
             { id: 'insights', label: 'Performance', icon: '📊' },
             { id: 'crm', label: 'CRM / Leads', icon: '📇' },
             { id: 'deploy', label: 'Cloud Launch', icon: '🚀' },
-            { id: 'system', label: 'Platform Setup', icon: '🛠️' }
+            { id: 'system', label: 'Cloud Setup', icon: '🛠️' }
           ].map(tab => (
             <button
               key={tab.id}
@@ -134,7 +143,7 @@ CREATE TABLE IF NOT EXISTS leads (
            <div className="flex items-center gap-3">
               <div className={`w-2 h-2 rounded-full ${hasSupabase ? 'bg-emerald-500' : 'bg-rose-500'} animate-pulse`}></div>
               <span className={`text-[10px] font-bold ${hasSupabase ? 'text-emerald-500' : 'text-rose-500'}`}>
-                {hasSupabase ? 'Cloud Link Active' : 'Disconnected'}
+                {hasSupabase ? 'Supabase Connected' : 'Configuration Required'}
               </span>
            </div>
         </div>
@@ -146,7 +155,7 @@ CREATE TABLE IF NOT EXISTS leads (
             <h2 className="text-4xl font-black mb-10 tracking-tight">Analytics</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
                <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/5">
-                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Visits</p>
+                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Visits</p>
                   <div className="text-3xl font-black">{analytics?.visitors?.toLocaleString() || '1,200'}</div>
                </div>
                <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/5">
@@ -154,7 +163,7 @@ CREATE TABLE IF NOT EXISTS leads (
                   <div className="text-3xl font-black text-indigo-400">{analytics?.conversionRate || '4.8%'}</div>
                </div>
                <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/5">
-                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Sync Records</p>
+                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Leads</p>
                   <div className="text-3xl font-black text-emerald-400">{leads.length}</div>
                </div>
             </div>
@@ -171,64 +180,63 @@ CREATE TABLE IF NOT EXISTS leads (
 
         {activeTab === 'system' && (
           <div className="animate-in slide-in-from-bottom-4 duration-500 max-w-5xl">
-            <h2 className="text-4xl font-black mb-4 tracking-tight">Vercel Setup Guide</h2>
-            <p className="text-slate-400 mb-12 font-medium">Follow these steps exactly in the Vercel dashboard.</p>
+            <h2 className="text-4xl font-black mb-4 tracking-tight">Cloud Infrastructure</h2>
+            <p className="text-slate-400 mb-12 font-medium">Follow these steps exactly to link your Supabase project.</p>
 
             <div className="space-y-8">
               <div className="bg-white/5 p-10 rounded-[3rem] border border-white/10">
                 <div className="flex items-center gap-6 mb-10">
                   <div className="w-12 h-12 rounded-2xl bg-white text-black flex items-center justify-center font-black text-xl">1</div>
-                  <h3 className="text-xl font-black">Environment Variables</h3>
+                  <h3 className="text-xl font-black">Vercel / Local Environment Variables</h3>
                 </div>
                 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
                     <thead>
                       <tr className="border-b border-white/5">
-                        <th className="pb-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">Variable Key</th>
-                        <th className="pb-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">Value to Paste</th>
-                        <th className="pb-4"></th>
+                        <th className="pb-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">Variable Name</th>
+                        <th className="pb-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">Expected Value Format</th>
+                        <th className="pb-4">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
                       {envVars.map((env, i) => (
                         <tr key={i} className="group">
-                          <td className="py-6 font-mono text-sm text-indigo-400">
-                            <div className="flex items-center gap-3">
-                              {env.key}
-                              <button onClick={() => copyToClipboard(env.key)} className="opacity-0 group-hover:opacity-100 p-1 hover:bg-white/10 rounded">
-                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-                              </button>
+                          <td className="py-6">
+                            <code className="bg-indigo-500/10 text-indigo-400 px-3 py-1 rounded-lg text-sm font-bold">{env.key}</code>
+                          </td>
+                          <td className="py-6 text-xs text-slate-400">
+                            <span className="block mb-1 font-bold text-slate-300">{env.description}</span>
+                            <span className="opacity-50 italic">Example: {env.example}</span>
+                          </td>
+                          <td className="py-6">
+                            <div className="flex items-center gap-2">
+                               <div className={`w-2 h-2 rounded-full ${hasSupabase ? 'bg-emerald-500' : 'bg-slate-600'}`}></div>
+                               <span className="text-[10px] font-black uppercase tracking-widest opacity-60">
+                                 {hasSupabase ? 'Active' : 'Offline'}
+                               </span>
                             </div>
-                          </td>
-                          <td className="py-6 font-mono text-xs text-slate-400 max-w-xs truncate">
-                            {env.value || env.placeholder}
-                          </td>
-                          <td className="py-6 text-right">
-                            {env.value && (
-                              <button 
-                                onClick={() => copyToClipboard(env.value)}
-                                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
-                              >
-                                Copy Value
-                              </button>
-                            )}
-                            {!env.value && (
-                               <a href="https://aistudio.google.com/app/apikey" target="_blank" className="text-[10px] font-black text-indigo-400 hover:underline">Get Key ↗</a>
-                            )}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+
+                <div className="mt-8 p-6 bg-amber-500/10 border border-amber-500/20 rounded-2xl">
+                   <p className="text-xs text-amber-500 font-bold leading-relaxed">
+                     <span className="font-black uppercase tracking-widest mr-2">⚠️ Pro Tip:</span>
+                     Ensure the <strong>Name</strong> field in Vercel contains ONLY the letters and underscores. Don't paste the URL into the Name field.
+                   </p>
+                </div>
               </div>
 
               <div className="bg-white/5 p-10 rounded-[3rem] border border-white/10">
                 <div className="flex items-center gap-6 mb-8">
                   <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl">2</div>
-                  <h3 className="text-xl font-black">Initialize Database</h3>
+                  <h3 className="text-xl font-black">Supabase SQL Editor</h3>
                 </div>
+                <p className="text-sm text-slate-400 mb-6 font-medium">Run this script in your Supabase Dashboard to create the necessary tables.</p>
                 <div className="relative">
                   <pre className="bg-black/60 p-8 rounded-3xl font-mono text-[11px] text-indigo-300 overflow-x-auto border border-white/5 leading-relaxed">
                     {sqlCode}
@@ -247,22 +255,33 @@ CREATE TABLE IF NOT EXISTS leads (
 
         {activeTab === 'crm' && (
           <div className="animate-in slide-in-from-bottom-4 duration-500">
-            <h2 className="text-4xl font-black mb-10 tracking-tight">Leads</h2>
+            <h2 className="text-4xl font-black mb-10 tracking-tight">CRM / Leads</h2>
+            {!hasSupabase && (
+              <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-3xl text-rose-500 font-bold mb-10 text-sm">
+                ⚠️ Supabase is not connected. Leads will not persist across browser sessions.
+              </div>
+            )}
             <div className="bg-slate-900/50 rounded-[2.5rem] border border-white/5 overflow-hidden">
               <table className="w-full">
                 <thead className="bg-white/5">
                   <tr>
-                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Email</th>
-                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Date</th>
+                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Email Address</th>
+                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Source</th>
+                    <th className="px-8 py-5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest">Captured At</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {leads.map(l => (
+                  {leads.length > 0 ? leads.map(l => (
                     <tr key={l.id}>
                       <td className="px-8 py-5 font-bold">{l.email}</td>
+                      <td className="px-8 py-5"><span className="px-3 py-1 bg-white/5 rounded-full text-[10px] font-black uppercase tracking-widest">{l.source}</span></td>
                       <td className="px-8 py-5 text-slate-400 text-xs">{new Date(l.timestamp).toLocaleString()}</td>
                     </tr>
-                  ))}
+                  )) : (
+                    <tr>
+                      <td colSpan={3} className="px-8 py-20 text-center text-slate-500 font-medium">No leads captured yet.</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -272,23 +291,24 @@ CREATE TABLE IF NOT EXISTS leads (
         {activeTab === 'deploy' && (
           <div className="animate-in slide-in-from-bottom-4 duration-500">
             <div className="flex justify-between items-center mb-10">
-              <h2 className="text-4xl font-black tracking-tight">Deploy</h2>
+              <h2 className="text-4xl font-black tracking-tight">Cloud Launch</h2>
               <button 
                 onClick={handleStartDeploy} 
                 disabled={isBuilding} 
-                className="px-10 py-5 bg-indigo-600 rounded-[1.5rem] font-black text-xs uppercase tracking-widest disabled:opacity-50"
+                className="px-10 py-5 bg-indigo-600 rounded-[1.5rem] font-black text-xs uppercase tracking-widest disabled:opacity-50 hover:bg-indigo-500 transition-colors"
               >
-                {isBuilding ? 'Deploying...' : 'Deploy Production'}
+                {isBuilding ? 'Syncing...' : 'Publish Site'}
               </button>
             </div>
             {deployUrl && (
-              <div className="p-8 bg-emerald-500/10 border border-emerald-500/20 rounded-3xl text-emerald-500 font-bold mb-10">
-                Site live at: <a href={deployUrl} target="_blank" className="underline">{deployUrl}</a>
+              <div className="p-8 bg-emerald-500/10 border border-emerald-500/20 rounded-3xl text-emerald-500 font-bold mb-10 text-sm">
+                🎉 Deployment successful! View your site here: <a href={deployUrl} target="_blank" className="underline font-black">{deployUrl}</a>
               </div>
             )}
             <div className="bg-white/5 p-10 rounded-[3rem] border border-white/5">
-               <h4 className="font-black text-[10px] text-slate-500 uppercase tracking-widest mb-6">Offline Bundle</h4>
-               <button onClick={() => exportService.download(exportService.generateHTML(data), 'site.html')} className="w-full py-4 bg-white text-black rounded-2xl font-black text-xs tracking-widest uppercase">Download HTML</button>
+               <h4 className="font-black text-[10px] text-slate-500 uppercase tracking-widest mb-6">Offline Infrastructure</h4>
+               <p className="text-xs text-slate-400 mb-8 font-medium">Export a single-file production HTML bundle for external hosting.</p>
+               <button onClick={() => exportService.download(exportService.generateHTML(data), `${config.businessName.toLowerCase().replace(/\s/g, '-')}.html`)} className="w-full py-4 bg-white text-black rounded-2xl font-black text-xs tracking-widest uppercase hover:bg-slate-100 transition-colors">Download Package</button>
             </div>
           </div>
         )}

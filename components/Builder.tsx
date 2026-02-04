@@ -36,7 +36,6 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
     }
   }, []);
 
-  // Ensure Pro Mode is disabled if locked
   useEffect(() => {
     if (!isProUnlocked && isProMode) {
       setIsProMode(false);
@@ -59,9 +58,8 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
     }
 
     if (!isProUnlocked) {
-      if (window.confirm("🔒 Unlock Professional Intelligence?\n\nEnhanced Reasoning uses Gemini 1.5 Pro for superior layout architecture and copy generation.\n\nUpgrade now?")) {
+      if (window.confirm("🔒 Unlock Professional Intelligence?\n\nEnhanced Reasoning uses Gemini 3 Pro for superior layout architecture and high-conversion copy.\n\nUpgrade now?")) {
         onUnlockPro();
-        // Optimistically enable it, though useEffect will confirm it once prop updates
         setIsProMode(true);
       }
       return;
@@ -73,7 +71,6 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userInput.trim()) return;
-    // Security check: only allow Pro model if unlocked
     const model = (isProMode && isProUnlocked) ? 'gemini-3-pro-preview' : 'gemini-3-flash-preview';
     onBuild(userInput, model);
   };
@@ -100,11 +97,13 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
             onChange={(e) => setUserInput(e.target.value)}
             placeholder="A minimalist coffee brand for digital nomads..."
             className="flex-1 px-8 py-6 rounded-2xl text-xl outline-none font-medium placeholder:text-slate-300"
+            disabled={isLoading}
           />
           <div className="flex gap-2 p-2">
             <button
               type="button"
               onClick={toggleListening}
+              disabled={isLoading}
               className={`p-4 rounded-xl transition-all relative overflow-hidden ${isListening ? 'bg-red-50 text-red-500 shadow-inner' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
             >
               {isListening && (
@@ -142,6 +141,7 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
         <button
           type="button"
           onClick={handleProToggle}
+          disabled={isLoading}
           className={`flex items-center gap-3 px-6 py-3 rounded-2xl transition-all border shadow-sm ${isProMode ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-slate-100 text-slate-400 hover:border-blue-200'}`}
         >
           <div className="flex flex-col items-start text-left">
@@ -160,6 +160,7 @@ const Builder: React.FC<BuilderProps> = ({ onBuild, isLoading, isProUnlocked, on
             <button 
               key={tag}
               type="button"
+              disabled={isLoading}
               onClick={() => setUserInput(`A premium ${tag.toLowerCase()} with a focus on modern aesthetic.`)}
               className="text-[10px] font-bold text-slate-500 hover:text-blue-600 transition-colors"
             >

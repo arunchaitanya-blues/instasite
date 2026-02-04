@@ -1,8 +1,9 @@
+
+import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
 /**
  * Returns a high-quality stock image URL based on the provided keywords.
- * This runs client-side as it generates Unsplash Source URLs and does not require an API key.
  */
 export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3" | "16:9" = "16:9"): Promise<string> {
   const keywords = prompt
@@ -16,36 +17,150 @@ export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3"
   const height = aspectRatio === "16:9" ? 900 : aspectRatio === "4:3" ? 900 : 1000;
 
   const seed = Math.floor(Math.random() * 100000);
-  // Using Unsplash Source API via their direct photo endpoint for reliable free images
   return `https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=${width}&h=${height}&q=${seed}&sig=${seed}&kw=${encodeURIComponent(keywords || 'business,modern')}`;
 }
 
 /**
- * Calls the Vercel serverless function to generate the website JSON.
- * This avoids using the Gemini SDK or API Keys in the browser.
+ * Generates the website JSON using the Gemini 3 series models.
  */
 export async function generateWebsite(
   userInput: string,
   modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
+  const apiKey = process.env.API_KEY;
+  if (!apiKey) {
+    throw new Error("API_KEY is not defined. Please ensure it is set in your environment variables.");
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  
+  const systemInstruction = `You are an elite web designer and copywriter. 
+  Generate a comprehensive, premium landing page JSON for a business. 
+  The response must be strictly valid JSON according to the schema.
+  Focus on high-conversion copy, professional aesthetic configurations, and semantic section naming.`;
+
+  const prompt = `COMMAND: Generate a comprehensive landing page JSON for a brand named or described as: "${userInput}".
+  Use professional hex codes for colors and descriptive keywords for imagery.`;
+
   try {
-    const response = await fetch('/api/gemini', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ userInput, modelName }),
+    const response = await ai.models.generateContent({
+      model: modelName,
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            config: {
+              type: Type.OBJECT,
+              properties: {
+                primaryColor: { type: Type.STRING },
+                secondaryColor: { type: Type.STRING },
+                businessName: { type: Type.STRING },
+                logoText: { type: Type.STRING },
+                layoutVariant: { type: Type.STRING, description: "One of: centered, split, minimal, reverse-split, glass-hero" },
+                aesthetic: { type: Type.STRING, description: "One of: glass, bold, soft" },
+                fontFamily: { type: Type.STRING, description: "One of: sans-serif, serif, mono, cursive" },
+                seoDescription: { type: Type.STRING }
+              },
+              required: ["primaryColor", "businessName", "logoText", "layoutVariant", "aesthetic", "fontFamily"]
+            },
+            hero: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                subtitle: { type: Type.STRING },
+                ctaText: { type: Type.STRING },
+                imageUrl: { type: Type.STRING, description: "3 keywords for image search" }
+              },
+              required: ["title", "subtitle", "ctaText", "imageUrl"]
+            },
+            navigation: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  label: { type: Type.STRING },
+                  href: { type: Type.STRING }
+                }
+              }
+            },
+            features: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  icon: { type: Type.STRING, description: "single emoji" }
+                }
+              }
+            },
+            about: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                content: { type: Type.STRING },
+                imageUrl: { type: Type.STRING, description: "3 keywords for image search" }
+              },
+              required: ["title", "content", "imageUrl"]
+            },
+            testimonials: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  role: { type: Type.STRING },
+                  quote: { type: Type.STRING },
+                  avatar: { type: Type.STRING }
+                }
+              }
+            },
+            contact: {
+              type: Type.OBJECT,
+              properties: {
+                address: { type: Type.STRING },
+                email: { type: Type.STRING },
+                phone: { type: Type.STRING }
+              },
+              required: ["address", "email", "phone"]
+            },
+            footer: {
+              type: Type.OBJECT,
+              properties: {
+                tagline: { type: Type.STRING }
+              }
+            },
+            analytics: {
+              type: Type.OBJECT,
+              properties: {
+                visitors: { type: Type.NUMBER },
+                conversionRate: { type: Type.STRING },
+                projections: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      month: { type: Type.STRING },
+                      value: { type: Type.NUMBER }
+                    }
+                  }
+                },
+                aiInsight: { type: Type.STRING }
+              }
+            }
+          },
+          required: ["config", "hero", "navigation", "features", "about", "contact", "footer", "analytics"]
+        }
+      }
     });
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `Server responded with ${response.status}`);
-    }
-
-    const data = await response.json();
-    return data as WebsiteData;
-  } catch (err: any) {
-    console.error("Website Generation Error:", err);
-    throw err;
+    const result = JSON.parse(response.text);
+    return result as WebsiteData;
+  } catch (error: any) {
+    console.error("Gemini Synthesis Error:", error);
+    throw new Error(error.message || "Failed to synthesize website structure.");
   }
 }

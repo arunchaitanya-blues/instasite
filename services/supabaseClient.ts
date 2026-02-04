@@ -1,20 +1,18 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-// Safe access to environment variables
-const getEnv = (key: string) => {
-  try {
-    return (window as any).process?.env?.[key] || (process.env as any)?.[key];
-  } catch {
-    return undefined;
-  }
-};
+// Access variables via process.env for compatibility with the project's environment configuration
+const supabaseUrl = process.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY;
 
-const supabaseUrl = getEnv('SUPABASE_URL');
-const supabaseAnonKey = getEnv('SUPABASE_ANON_KEY');
-
-// Check for valid configuration
-const isConfigured = !!(supabaseUrl && supabaseUrl.startsWith('http') && supabaseAnonKey);
+// Check for valid configuration (URL must be a string and start with https)
+const isConfigured = !!(
+  supabaseUrl && 
+  typeof supabaseUrl === 'string' && 
+  supabaseUrl.startsWith('https://') && 
+  supabaseAnonKey &&
+  supabaseAnonKey.length > 50 // Anon keys are long JWTs
+);
 
 export const supabaseConfig = {
   url: supabaseUrl || 'NOT_CONFIGURED',
@@ -22,24 +20,25 @@ export const supabaseConfig = {
   isConfigured
 };
 
+// Create the client or a mock if not configured
 export const supabase = isConfigured 
   ? createClient(supabaseUrl!, supabaseAnonKey!)
   : {
       auth: {
-        getUser: async () => ({ data: { user: null }, error: new Error("Missing SUPABASE_URL") }),
-        signInWithOtp: async () => ({ data: null, error: new Error("Supabase not configured") }),
+        getUser: async () => ({ data: { user: null }, error: null }),
+        signInWithOtp: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
         signOut: async () => {},
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } })
       },
       from: (table: string) => ({
         select: () => ({ 
           order: () => ({ 
-            eq: () => Promise.resolve({ data: [], error: new Error(`Config missing for table ${table}`) }),
+            eq: () => Promise.resolve({ data: [], error: null }),
             limit: () => Promise.resolve({ data: [], error: null }) 
           }) 
         }),
-        insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: null, error: new Error("Config missing") }) }) }),
-        upsert: () => Promise.resolve({ data: null, error: new Error("Config missing") }),
+        insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: null, error: new Error("Supabase not configured") }) }) }),
+        upsert: () => Promise.resolve({ data: null, error: new Error("Supabase not configured") }),
         eq: () => ({ single: () => Promise.resolve({ data: null, error: null }) })
       })
     } as any;
