@@ -59,18 +59,25 @@ export async function generateWebsite(
   const activeModel = modelName || 'gemini-3-flash-preview';
 
   // 1. Try to use the serverless backend first (avoids exposing key if possible)
+  // We add a timeout controller. If the server is cold or slow (>8s), we fall back to client immediately.
   try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
+
     const response = await fetch('/api/gemini', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userInput, modelName: activeModel })
+      body: JSON.stringify({ userInput, modelName: activeModel }),
+      signal: controller.signal
     });
+    
+    clearTimeout(timeoutId);
     
     if (response.ok) {
       return await response.json();
     }
   } catch (error) {
-    console.warn("Backend API not reachable, falling back to direct client synthesis.");
+    console.warn("Backend API not reachable or timed out, falling back to direct client synthesis.");
   }
 
   // 2. Fallback to client-side generation
@@ -85,7 +92,8 @@ export async function generateWebsite(
   const systemInstruction = `You are an elite web designer and copywriter. 
   Generate a comprehensive, premium landing page JSON for a business. 
   The response must be strictly valid JSON according to the schema.
-  Focus on high-conversion copy, professional aesthetic configurations, and semantic section naming.`;
+  Focus on high-conversion copy, professional aesthetic configurations, and semantic section naming.
+  Ensure copy is specific to the user's request, avoiding generic placeholders.`;
 
   const prompt = `COMMAND: Generate a comprehensive landing page JSON for a brand named or described as: "${userInput}".
   Use professional hex codes for colors and descriptive keywords for imagery.`;
