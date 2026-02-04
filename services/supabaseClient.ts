@@ -1,15 +1,32 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-// Access environment variables using process.env
-// Fix: Use process.env instead of import.meta.env to resolve "Property 'env' does not exist on type 'ImportMeta'" error
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
+// Support both standard process.env and Vite's import.meta.env safely
+const getEnv = (key: string): string => {
+  // Check process.env first as it's the primary source in this environment
+  try {
+    if (typeof process !== 'undefined' && process.env && (process.env as any)[key]) {
+      return (process.env as any)[key];
+    }
+  } catch (e) {}
+
+  // Check import.meta.env safely to avoid "Cannot read properties of undefined"
+  try {
+    const metaEnv = (import.meta as any).env;
+    if (metaEnv && metaEnv[key]) {
+      return metaEnv[key];
+    }
+  } catch (e) {}
+
+  return '';
+};
+
+const supabaseUrl = getEnv('SUPABASE_URL');
+const supabaseAnonKey = getEnv('SUPABASE_ANON_KEY');
 
 // Check for valid configuration
 const isConfigured = !!(
   supabaseUrl &&
-  typeof supabaseUrl === 'string' &&
   supabaseUrl.startsWith('https://') &&
   supabaseAnonKey &&
   supabaseAnonKey.length > 50
@@ -27,12 +44,13 @@ export const supabase = isConfigured
   : ({
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
-        signInWithOtp: async () => ({
-          data: null,
-          error: new Error(
-            'Supabase is not configured. Please set SUPABASE_URL and SUPABASE_ANON_KEY in your environment.'
-          )
-        }),
+        signInWithOtp: async (params: any) => {
+          console.error("Supabase Config Error: URL or Key is missing.", { url: supabaseUrl, hasKey: !!supabaseAnonKey });
+          return {
+            data: null,
+            error: new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your environment variables.')
+          };
+        },
         signOut: async () => {},
         onAuthStateChange: () => ({
           data: { subscription: { unsubscribe: () => {} } }

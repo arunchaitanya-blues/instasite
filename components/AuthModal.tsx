@@ -13,15 +13,18 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose, onAuth }) => {
   const [name, setName] = useState('');
   const [isSent, setIsSent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setErrorMsg(null);
     try {
       await dbService.login(email, name || email.split('@')[0]);
       setIsSent(true);
-    } catch (err) {
-      alert("Error sending magic link. Please check your Supabase credentials.");
+    } catch (err: any) {
+      console.error("Login attempt failed:", err);
+      setErrorMsg(err?.message || "Error sending magic link. Please check your Supabase credentials.");
     } finally {
       setIsLoading(false);
     }
@@ -46,6 +49,12 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose, onAuth }) => {
               <h3 className="text-3xl font-black mb-2 tracking-tight">Access Cloud Sync</h3>
               <p className="text-slate-500 font-medium">Enter your email to save and deploy your projects to our global edge network.</p>
             </div>
+
+            {errorMsg && (
+              <div className="mb-6 p-4 bg-red-50 border border-red-100 rounded-2xl text-red-600 text-xs font-medium">
+                {errorMsg}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <input 

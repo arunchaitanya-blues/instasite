@@ -1,3 +1,4 @@
+
 import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
@@ -26,7 +27,7 @@ export async function generateWebsite(
   userInput: string,
   modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
-  // Use 'gemini-3-flash-preview' for lightning speed (under a minute)
+  // Use gemini-3-flash-preview for under-60-second generation
   const activeModel = modelName || 'gemini-3-flash-preview';
 
   // 1. Try to use the serverless backend first
@@ -41,15 +42,11 @@ export async function generateWebsite(
       return await response.json();
     }
   } catch (error) {
-    console.warn("Backend API not reachable, falling back to client-side synthesis.");
+    console.warn("Backend API not reachable, falling back to direct client synthesis.");
   }
 
-  // 2. Client-side initialization using exclusively process.env.API_KEY
-  if (!process.env.API_KEY) {
-    throw new Error("Gemini API Key is missing. Please set the API_KEY environment variable.");
-  }
-
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  // Initialize with process.env.API_KEY as per strict instructions
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY as string });
   
   const systemInstruction = `You are an elite web designer and copywriter. 
   Generate a comprehensive, premium landing page JSON for a business. 
