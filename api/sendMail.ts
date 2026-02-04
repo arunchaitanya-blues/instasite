@@ -12,18 +12,19 @@ export default async function handler(
   const { to, subject, html } = req.body;
 
   const transporter = nodemailer.createTransport({
-    host: "smtp-relay.brevo.com",
+    host: "live.smtp.mailtrap.io",
     port: 587,
-    secure: false,
+    secure: false,          // must be false for STARTTLS
     auth: {
-      user: process.env.BREVO_USER,
-      pass: process.env.BREVO_PASS
-    }
+      user: process.env.MAILTRAP_USER,
+      pass: process.env.MAILTRAP_PASS
+    },
+    requireTLS: true
   });
 
   try {
     await transporter.sendMail({
-      from: `"test" <${process.env.BREVO_USER}>`,
+      from: `"InstantSite AI" <apismtp@mailtrap.io>`,
       to,
       subject,
       html
