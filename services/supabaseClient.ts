@@ -1,20 +1,26 @@
-
 import { createClient } from '@supabase/supabase-js';
 
-// Support both standard process.env and Vite's import.meta.env safely
+// Safe environment variable accessor to prevent "undefined" property access errors
 const getEnv = (key: string): string => {
-  // Check process.env first as it's the primary source in this environment
+  // 1. Check process.env (Standard Node/CommonJS/Shims)
   try {
     if (typeof process !== 'undefined' && process.env && (process.env as any)[key]) {
       return (process.env as any)[key];
     }
   } catch (e) {}
 
-  // Check import.meta.env safely to avoid "Cannot read properties of undefined"
+  // 2. Check import.meta.env (Vite/ESM)
   try {
-    const metaEnv = (import.meta as any).env;
-    if (metaEnv && metaEnv[key]) {
-      return metaEnv[key];
+    const meta = import.meta as any;
+    if (meta && meta.env && meta.env[key]) {
+      return meta.env[key];
+    }
+  } catch (e) {}
+
+  // 3. Fallback for specific global injections
+  try {
+    if (typeof window !== 'undefined' && (window as any)._env_ && (window as any)._env_[key]) {
+      return (window as any)._env_[key];
     }
   } catch (e) {}
 
@@ -48,7 +54,7 @@ export const supabase = isConfigured
           console.error("Supabase Config Error: URL or Key is missing.", { url: supabaseUrl, hasKey: !!supabaseAnonKey });
           return {
             data: null,
-            error: new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your environment variables.')
+            error: new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your environment.')
           };
         },
         signOut: async () => {},

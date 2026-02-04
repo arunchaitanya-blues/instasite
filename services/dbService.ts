@@ -1,4 +1,3 @@
-
 import { Lead, User, WebsiteData } from "../types";
 import { supabase } from "./supabaseClient";
 
@@ -43,13 +42,17 @@ export const dbService = {
   },
 
   login: async (email: string, name: string): Promise<User | null> => {
+    // Ensure redirect URL is clean and absolute
+    const redirectTo = window.location.origin.replace(/\/$/, '');
+    
     const { error } = await supabase.auth.signInWithOtp({ 
       email, 
       options: { 
         data: { name },
-        emailRedirectTo: window.location.origin 
+        emailRedirectTo: redirectTo
       } 
     });
+    
     if (error) {
       console.error("Supabase Auth Error:", error.message);
       throw error;
@@ -76,7 +79,7 @@ export const dbService = {
     try {
       const { data } = await supabase.from('leads').insert([newLead]).select().single();
       return data as Lead;
-    } catch { return { ...newLead, id: Math.random().toString(36).substr(2, 9) }; }
+    } catch { return { ...newLead, id: Math.random().toString(36).substr(2, 9) } as any; }
   },
 
   saveProject: async (website: WebsiteData) => {

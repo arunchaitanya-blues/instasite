@@ -6,6 +6,7 @@ import Dashboard from './components/Dashboard';
 import AuthModal from './components/AuthModal';
 import { generateWebsite, generateAIImage } from './services/geminiService';
 import { dbService } from './services/dbService';
+import { supabase } from './services/supabaseClient';
 import { WebsiteData, BuildStatus, Lead, User, Domain } from './types';
 
 const App: React.FC = () => {
@@ -35,6 +36,12 @@ const App: React.FC = () => {
   const handleRoute = async () => {
     const hash = window.location.hash;
     setIsMobileMenuOpen(false);
+
+    // If the hash contains auth data, ignore it here to let Supabase Auth handle it
+    if (hash.includes('access_token=') || hash.includes('type=magiclink')) {
+      return;
+    }
+
     if (hash.startsWith('#/project/')) {
       const id = hash.split('/')[2];
       const project = await dbService.getProjectById(id);
@@ -58,12 +65,42 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const init = async () => {
+      // 1. Check current session
       const currentUser = await dbService.getCurrentUser();
       setUser(currentUser);
+      
+      // 2. Setup Auth Listener for Magic Links
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+        if (session?.user) {
+          const u: User = { 
+            id: session.user.id, 
+            email: session.user.email || '', 
+            name: session.user.user_metadata?.name || 'User' 
+          };
+          setUser(u);
+          setShowAuth(false);
+          await loadHistory();
+
+          // Clean up the URL hash if it contains auth tokens
+          if (window.location.hash.includes('access_token')) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        } else if (event === 'SIGNED_OUT') {
+          setUser(null);
+          setHistory([]);
+        }
+      });
+
+      // 3. Load UI State
       await loadHistory();
       await handleRoute();
       setIsInitialLoading(false);
+
+      return () => {
+        subscription.unsubscribe();
+      };
     };
+
     init();
     window.addEventListener('hashchange', handleRoute);
     return () => window.removeEventListener('hashchange', handleRoute);
