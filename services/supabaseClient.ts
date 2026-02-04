@@ -1,9 +1,9 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-// Access variables via process.env for compatibility with the project's environment configuration
-const supabaseUrl = process.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY;
+// Access variables via process.env as per the standard environment injection in this project
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 
 // Check for valid configuration (URL must be a string and start with https)
 const isConfigured = !!(
@@ -26,7 +26,7 @@ export const supabase = isConfigured
   : {
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
-        signInWithOtp: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
+        signInWithOtp: async () => ({ data: null, error: new Error("Supabase is not configured yet. Please set SUPABASE_URL and SUPABASE_ANON_KEY.") }),
         signOut: async () => {},
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } })
       },

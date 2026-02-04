@@ -20,13 +20,12 @@ const saveLocalProjects = (projects: WebsiteData[]) => {
   } catch (e: any) {
     if (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
       console.warn("Storage Full. Pruning session data...");
-      // Prune significantly: Keep only the 3 most recent projects to free up large blocks
       const sorted = [...projects].sort((a: any, b: any) => (b.lastUpdated || 0) - (a.lastUpdated || 0));
       const pruned = sorted.slice(0, 3);
       try {
         localStorage.setItem(PROJECTS_KEY, JSON.stringify(pruned));
       } catch {
-        localStorage.removeItem(PROJECTS_KEY); // Reset if still failing
+        localStorage.removeItem(PROJECTS_KEY);
       }
     } else {
       throw e;
@@ -44,8 +43,17 @@ export const dbService = {
   },
 
   login: async (email: string, name: string): Promise<User | null> => {
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { data: { name } } });
-    if (error) throw error;
+    const { error } = await supabase.auth.signInWithOtp({ 
+      email, 
+      options: { 
+        data: { name },
+        emailRedirectTo: window.location.origin 
+      } 
+    });
+    if (error) {
+      console.error("Supabase Auth Error:", error.message);
+      throw error;
+    }
     return { id: 'pending', email, name };
   },
 
@@ -84,7 +92,11 @@ export const dbService = {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        await supabase.from('projects').upsert({ ...website, user_id: user.id, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        await supabase.from('projects').upsert({ 
+          ...website, 
+          user_id: user.id, 
+          updated_at: new Date().toISOString() 
+        }, { onConflict: 'id' });
       }
     } catch {}
   },
