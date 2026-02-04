@@ -1,7 +1,8 @@
+
 import { createClient } from '@supabase/supabase-js';
 
-// Read env variables
-// Fix: Property 'env' does not exist on type 'ImportMeta'. Using process.env.
+// Read env variables from process.env instead of import.meta.env
+// to fix Property 'env' does not exist on type 'ImportMeta' errors.
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 

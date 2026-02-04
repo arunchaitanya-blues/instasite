@@ -1,3 +1,4 @@
+
 import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
@@ -24,7 +25,7 @@ export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3"
  */
 export async function generateWebsite(
   userInput: string,
-  modelName: string = "gemini-3-flash-preview"
+  modelName: string = "gemini-3-pro-preview"
 ): Promise<WebsiteData> {
   // 1. Try to use the serverless backend first (Secure Deployment Path)
   try {
@@ -42,9 +43,13 @@ export async function generateWebsite(
   }
 
   // 2. Fallback to client-side (Local Dev or Direct Key environments)
-  // Fix: Property 'env' does not exist on type 'ImportMeta'.
-  // Using process.env.API_KEY directly as per Gemini guidelines.
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  // Use process.env.API_KEY as per Google GenAI SDK requirements to fix ImportMeta.env error
+  const apiKey = process.env.API_KEY;
+  if (!apiKey) {
+    throw new Error("No API connection found. Please check your environment configuration.");
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
   
   const systemInstruction = `You are an elite web designer and copywriter. 
   Generate a comprehensive, premium landing page JSON for a business. 
