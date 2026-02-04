@@ -1,4 +1,3 @@
-
 import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
@@ -43,11 +42,8 @@ export async function generateWebsite(
   }
 
   // 2. Fallback to client-side (Local Dev or Direct Key environments)
-  // Fix: Use process.env.API_KEY directly as per Gemini SDK guidelines and to fix TS error
-  if (!process.env.API_KEY) {
-    throw new Error("No API connection found. Please check your environment configuration.");
-  }
-
+  // Fix: Property 'env' does not exist on type 'ImportMeta'.
+  // Using process.env.API_KEY directly as per Gemini guidelines.
   const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   
   const systemInstruction = `You are an elite web designer and copywriter. 
@@ -173,7 +169,6 @@ export async function generateWebsite(
       }
     });
 
-    // Fix: Access .text property directly as per Google GenAI guidelines
     const result = JSON.parse(response.text || "{}");
     return result as WebsiteData;
   } catch (error: any) {

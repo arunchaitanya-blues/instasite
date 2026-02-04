@@ -1,4 +1,3 @@
-
 import { GoogleGenAI } from "@google/genai";
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
@@ -33,4 +32,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     });
 
-    const text =
+    const text = response.text || "{}";
+    const cleanJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
+    const parsedData = JSON.parse(cleanJson);
+
+    return res.status(200).json(parsedData);
+  } catch (error: any) {
+    console.error("Gemini Backend Error:", error);
+    return res.status(500).json({ 
+      error: error.message || "Failed to generate website content" 
+    });
+  }
+}
