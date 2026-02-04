@@ -27,9 +27,25 @@ export async function generateWebsite(
   userInput: string,
   modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
+  // 1. Try to use the serverless backend first (Secure Deployment Path)
+  try {
+    const response = await fetch('/api/gemini', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userInput, modelName })
+    });
+    
+    if (response.ok) {
+      return await response.json();
+    }
+  } catch (error) {
+    console.warn("Backend API not reachable, attempting client-side synthesis.");
+  }
+
+  // 2. Fallback to client-side (Local Dev or Direct Key environments)
   const apiKey = process.env.API_KEY;
   if (!apiKey) {
-    throw new Error("API_KEY is not defined. Please ensure it is set in your environment variables.");
+    throw new Error("No API connection found. Please check your Vercel logs or set the API_KEY variable.");
   }
 
   const ai = new GoogleGenAI({ apiKey });
