@@ -63,4 +63,4 @@ export const supabase = isConfigured
           single: () => Promise.resolve({ data: null, error: null })
         })
       })
-    } as any;
+    } as any);
