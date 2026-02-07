@@ -1,17 +1,45 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-// Access variables via process.env as per the standard environment injection in this project
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
+// Helper to reliably get environment variables in various environments (Vite, CRA, Next.js, Node)
+const getEnvVar = (key: string): string | undefined => {
+  // 1. Check standard process.env (Next.js, CRA, Node)
+  if (typeof process !== 'undefined' && process.env && process.env[key]) {
+    return process.env[key];
+  }
+  
+  // 2. Check import.meta.env (Vite)
+  try {
+    // @ts-ignore - explicitly handling Vite types which might not be present in all tsconfigs
+    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) {
+      // @ts-ignore
+      return import.meta.env[key];
+    }
+    // Check for VITE_ prefixed variables as fallback
+    // @ts-ignore
+    const viteKey = `VITE_${key}`;
+    // @ts-ignore
+    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[viteKey]) {
+      // @ts-ignore
+      return import.meta.env[viteKey];
+    }
+  } catch (e) {
+    // Ignore errors in environments where import.meta is not supported
+  }
 
-// Check for valid configuration (URL must be a string and start with https)
+  return undefined;
+};
+
+const supabaseUrl = getEnvVar('SUPABASE_URL');
+const supabaseAnonKey = getEnvVar('SUPABASE_ANON_KEY');
+
+// Check for valid configuration
 const isConfigured = !!(
   supabaseUrl && 
   typeof supabaseUrl === 'string' && 
   supabaseUrl.startsWith('https://') && 
   supabaseAnonKey &&
-  supabaseAnonKey.length > 50 // Anon keys are long JWTs
+  supabaseAnonKey.length > 20
 );
 
 export const supabaseConfig = {
@@ -26,7 +54,9 @@ export const supabase = isConfigured
   : {
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
-        signInWithOtp: async () => ({ data: null, error: new Error("Supabase is not configured yet. Please set SUPABASE_URL and SUPABASE_ANON_KEY.") }),
+        signInWithOtp: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
+        signInWithPassword: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
+        signUp: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
         signOut: async () => {},
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } })
       },

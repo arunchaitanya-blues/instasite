@@ -25,18 +25,20 @@ const TypeIcon = ({ className }: { className?: string }) => (
 
 // --- Components ---
 
-const SectionWrapper = ({ 
+interface SectionWrapperProps {
+  children: React.ReactNode;
+  id: string;
+  title: string;
+  isEditing: boolean;
+  onLayoutChange?: () => void;
+}
+
+const SectionWrapper: React.FC<SectionWrapperProps> = ({ 
   children, 
   id, 
   title, 
   isEditing, 
   onLayoutChange 
-}: { 
-  children: React.ReactNode, 
-  id: string, 
-  title: string, 
-  isEditing: boolean,
-  onLayoutChange?: () => void
 }) => {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -73,7 +75,21 @@ const SectionWrapper = ({
   );
 };
 
-const EditableText = ({ 
+interface EditableTextProps {
+  text?: string;
+  onSave: (val: string) => void;
+  className?: string;
+  element?: any;
+  style?: React.CSSProperties;
+  actionId?: string;
+  isEditing: boolean;
+  isThisFieldEditing: boolean;
+  onStartEdit: () => void;
+  onEndEdit: () => void;
+  onAiRewrite?: (instruction: string) => void;
+}
+
+const EditableText: React.FC<EditableTextProps> = ({ 
   text = "", 
   onSave, 
   className = "", 
@@ -84,18 +100,6 @@ const EditableText = ({
   onStartEdit,
   onEndEdit,
   onAiRewrite
-}: { 
-  text?: string; 
-  onSave: (val: string) => void; 
-  className?: string; 
-  element?: any; 
-  style?: React.CSSProperties;
-  actionId?: string;
-  isEditing: boolean;
-  isThisFieldEditing: boolean;
-  onStartEdit: () => void;
-  onEndEdit: () => void;
-  onAiRewrite?: (instruction: string) => void;
 }) => {
   const textRef = useRef<HTMLElement>(null);
   const [showAiMenu, setShowAiMenu] = useState(false);
@@ -104,7 +108,7 @@ const EditableText = ({
   useEffect(() => {
     // Sync text prop to contentEditable when not editing or when changed externally
     if (textRef.current && (!isThisFieldEditing || localIsLoading)) {
-      textRef.current.innerText = text;
+      textRef.current.innerText = text || "";
     }
   }, [text, isThisFieldEditing, localIsLoading]);
 
@@ -193,18 +197,20 @@ const EditableText = ({
   );
 };
 
-const EditableImage = ({ 
+interface EditableImageProps {
+  src: string;
+  onSave: (newSrc: string) => void;
+  isEditing: boolean;
+  className?: string;
+  aspectRatio?: "1:1" | "4:3" | "16:9";
+}
+
+const EditableImage: React.FC<EditableImageProps> = ({ 
   src, 
   onSave, 
   isEditing, 
   className = "",
   aspectRatio = "16:9"
-}: { 
-  src: string; 
-  onSave: (newSrc: string) => void; 
-  isEditing: boolean;
-  className?: string;
-  aspectRatio?: "1:1" | "4:3" | "16:9";
 }) => {
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -313,7 +319,7 @@ const DesignPanel = ({ config, onUpdate }: { config: any, onUpdate: (c: any) => 
 
 // --- Main Renderer ---
 
-const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, onAiRewrite }) => {
+const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, onLeadCapture, onAiRewrite }) => {
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
 
   const { 
@@ -666,21 +672,156 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
             </div>
         </section>
       </SectionWrapper>
+
+      {/* Testimonials Section */}
+      {testimonials && testimonials.length > 0 && (
+      <SectionWrapper id="testimonials" title="Testimonials" isEditing={isEditing}>
+          <section className="py-24 px-6 bg-slate-900 text-white">
+              <div className="max-w-7xl mx-auto">
+                  <h2 className="text-4xl font-black text-center mb-16">What People Say</h2>
+                  <div className="grid md:grid-cols-2 gap-12">
+                      {testimonials.map((t, i) => (
+                          <div key={i} className="p-10 border border-white/10 rounded-[2.5rem] bg-white/5 backdrop-blur-sm">
+                              <div className="text-2xl font-medium italic mb-10 leading-relaxed text-slate-300">
+                                   "
+                                  <EditableText 
+                                      text={t.quote}
+                                      isEditing={isEditing}
+                                      isThisFieldEditing={editingFieldId === `t-q-${i}`}
+                                      onStartEdit={() => setEditingFieldId(`t-q-${i}`)}
+                                      onEndEdit={() => setEditingFieldId(null)}
+                                      onSave={(v) => { const nt = [...testimonials]; nt[i].quote = v; onUpdate?.({ testimonials: nt }); }}
+                                      onAiRewrite={(inst) => handleAiRewrite(t.quote, inst, (v) => { const nt = [...testimonials]; nt[i].quote = v; onUpdate?.({ testimonials: nt }); })}
+                                  />
+                                  "
+                              </div>
+                              <div className="flex items-center gap-4">
+                                  <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-700 border-2 border-white/20">
+                                      <img src={t.avatar} className="w-full h-full object-cover" alt={t.name} />
+                                  </div>
+                                  <div>
+                                      <div className="font-black text-white">
+                                          <EditableText 
+                                              text={t.name}
+                                              isEditing={isEditing}
+                                              isThisFieldEditing={editingFieldId === `t-n-${i}`}
+                                              onStartEdit={() => setEditingFieldId(`t-n-${i}`)}
+                                              onEndEdit={() => setEditingFieldId(null)}
+                                              onSave={(v) => { const nt = [...testimonials]; nt[i].name = v; onUpdate?.({ testimonials: nt }); }}
+                                          />
+                                      </div>
+                                      <div className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+                                          <EditableText 
+                                              text={t.role}
+                                              isEditing={isEditing}
+                                              isThisFieldEditing={editingFieldId === `t-r-${i}`}
+                                              onStartEdit={() => setEditingFieldId(`t-r-${i}`)}
+                                              onEndEdit={() => setEditingFieldId(null)}
+                                              onSave={(v) => { const nt = [...testimonials]; nt[i].role = v; onUpdate?.({ testimonials: nt }); }}
+                                          />
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      ))}
+                  </div>
+              </div>
+          </section>
+      </SectionWrapper>
+      )}
+
+      {/* Contact Section */}
+      <SectionWrapper id="contact" title="Contact" isEditing={isEditing}>
+          <section className="py-32 bg-white px-6">
+              <div className="max-w-7xl mx-auto">
+                  <div className="grid md:grid-cols-2 gap-32 mb-20">
+                      <div>
+                          <h4 className="text-6xl md:text-8xl font-black tracking-tighter mb-12">Get in touch.</h4>
+                          <div className="space-y-10 text-xl font-medium">
+                              <div className="flex items-start gap-6">
+                                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-2xl">📍</div>
+                                  <div>
+                                      <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Office</p>
+                                      <EditableText 
+                                          text={contact.address}
+                                          isEditing={isEditing}
+                                          isThisFieldEditing={editingFieldId === 'c-addr'}
+                                          onStartEdit={() => setEditingFieldId('c-addr')}
+                                          onEndEdit={() => setEditingFieldId(null)}
+                                          onSave={(v) => onUpdate?.({ contact: { ...contact, address: v } })}
+                                      />
+                                  </div>
+                              </div>
+                              <div className="flex items-start gap-6">
+                                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-2xl">📧</div>
+                                  <div>
+                                      <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Email</p>
+                                      <EditableText 
+                                          text={contact.email}
+                                          isEditing={isEditing}
+                                          isThisFieldEditing={editingFieldId === 'c-email'}
+                                          onStartEdit={() => setEditingFieldId('c-email')}
+                                          onEndEdit={() => setEditingFieldId(null)}
+                                          onSave={(v) => onUpdate?.({ contact: { ...contact, email: v } })}
+                                      />
+                                  </div>
+                              </div>
+                              <div className="flex items-start gap-6">
+                                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-2xl">📞</div>
+                                  <div>
+                                      <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">Phone</p>
+                                      <EditableText 
+                                          text={contact.phone}
+                                          isEditing={isEditing}
+                                          isThisFieldEditing={editingFieldId === 'c-phone'}
+                                          onStartEdit={() => setEditingFieldId('c-phone')}
+                                          onEndEdit={() => setEditingFieldId(null)}
+                                          onSave={(v) => onUpdate?.({ contact: { ...contact, phone: v } })}
+                                      />
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+                      <div className="flex flex-col justify-center">
+                          <div className={`p-10 ${getAestheticClasses()}`}>
+                              <p className="text-slate-900 font-black text-3xl mb-8 tracking-tight">Stay updated.</p>
+                              <form onSubmit={(e) => { e.preventDefault(); if(onLeadCapture) onLeadCapture(); }} className="space-y-4">
+                                  <input type="email" className="w-full bg-white border-slate-200 border-2 rounded-2xl p-5 focus:ring-4 ring-indigo-500/10 outline-none font-bold" placeholder="Your email address..." />
+                                  <button type="submit" className="w-full py-5 text-white rounded-2xl font-black text-xl shadow-xl transition-all active:scale-95" style={{ backgroundColor: config.primaryColor }}>Subscribe</button>
+                              </form>
+                          </div>
+                      </div>
+                  </div>
+                  
+                  <div className="pt-20 border-t border-slate-100 flex flex-col md:flex-row justify-between items-center gap-10">
+                      <div className="text-2xl font-black tracking-tighter" style={{ color: config.primaryColor }}>
+                          {config.logoText || config.businessName}
+                      </div>
+                      <div className="text-slate-400 font-bold text-sm">
+                          © {new Date().getFullYear()} {config.businessName}.
+                      </div>
+                  </div>
+              </div>
+          </section>
+      </SectionWrapper>
       
+      {/* Footer (Simple fallback if no contact section or additional footer needed) */}
       <SectionWrapper id="footer" title="Footer" isEditing={isEditing}>
-        <footer className="py-20 border-t border-slate-100 bg-white text-center">
-            <h3 className="text-2xl font-black mb-4">{config.businessName}</h3>
-            <p className="text-slate-400 font-bold text-xs uppercase tracking-widest">
-                <EditableText 
-                    text={footer.tagline} 
-                    isEditing={isEditing}
-                    isThisFieldEditing={editingFieldId === 'foot'}
-                    onStartEdit={() => setEditingFieldId('foot')}
-                    onEndEdit={() => setEditingFieldId(null)}
-                    onSave={(v) => onUpdate?.({ footer: { ...footer, tagline: v } })} 
-                />
-            </p>
-        </footer>
+        {/* Render only if tagline present, as main footer is in Contact section */}
+        {footer.tagline && (
+            <footer className="py-10 border-t border-slate-100 bg-white text-center">
+                <p className="text-slate-400 font-bold text-xs uppercase tracking-widest">
+                    <EditableText 
+                        text={footer.tagline} 
+                        isEditing={isEditing}
+                        isThisFieldEditing={editingFieldId === 'foot'}
+                        onStartEdit={() => setEditingFieldId('foot')}
+                        onEndEdit={() => setEditingFieldId(null)}
+                        onSave={(v) => onUpdate?.({ footer: { ...footer, tagline: v } })} 
+                    />
+                </p>
+            </footer>
+        )}
       </SectionWrapper>
     </div>
   );

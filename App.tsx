@@ -58,6 +58,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const init = async () => {
+      // Initial user check
       const currentUser = await dbService.getCurrentUser();
       setUser(currentUser);
       await loadHistory();
@@ -65,8 +66,25 @@ const App: React.FC = () => {
       setIsInitialLoading(false);
     };
     init();
+
+    // Listen for auth changes (Magic Link clicks, OAuth, etc)
+    const subscription = dbService.subscribeToAuth((event, session) => {
+      if (session?.user) {
+        setUser({ 
+          id: session.user.id, 
+          email: session.user.email!, 
+          name: session.user.user_metadata?.name || 'User' 
+        });
+      } else if (event === 'SIGNED_OUT') {
+        setUser(null);
+      }
+    });
+
     window.addEventListener('hashchange', handleRoute);
-    return () => window.removeEventListener('hashchange', handleRoute);
+    return () => {
+      window.removeEventListener('hashchange', handleRoute);
+      subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {

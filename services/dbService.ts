@@ -1,6 +1,7 @@
 
 import { Lead, User, WebsiteData } from "../types";
 import { supabase, supabaseConfig } from "./supabaseClient";
+import { AuthChangeEvent, Session } from '@supabase/supabase-js';
 
 const PRO_STATUS_KEY = 'instantsite_pro_unlocked';
 const PROJECTS_KEY = 'instantsite_local_projects';
@@ -34,23 +35,75 @@ const saveLocalProjects = (projects: WebsiteData[]) => {
 };
 
 export const dbService = {
+  // Listen for auth changes (Magic Link clicks, OAuth redirects, etc.)
+  subscribeToAuth: (callback: (event: AuthChangeEvent, session: Session | null) => void) => {
+    if (!supabaseConfig.isConfigured) return { unsubscribe: () => {} };
+    const { data } = supabase.auth.onAuthStateChange(callback);
+    return data.subscription;
+  },
+
   getCurrentUser: async (): Promise<User | null> => {
-    // If offline, we don't persist auth state between reloads unless we wanted to use localStorage for user
-    // For now, return null to force "Guest" mode
     if (!supabaseConfig.isConfigured) return null;
-    
     try {
+      // getUser() is safer than getSession() as it validates the token with the server
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return null;
       return { id: user.id, email: user.email || '', name: user.user_metadata?.name || 'User' };
     } catch { return null; }
   },
 
-  login: async (email: string, name: string): Promise<User | null> => {
-    // FIX: Handle offline/demo mode gracefully
+  register: async (email: string, password: string, name: string): Promise<User | null> => {
     if (!supabaseConfig.isConfigured) {
-      console.warn("Supabase not configured. Using Guest Mode (Local Storage Only).");
-      // Simulate network delay
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return { id: 'guest-local', email, name };
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { name } }
+    });
+    
+    if (error) throw error;
+    
+    // STRICT CHECK: Only return user if a session is established.
+    // If Email Confirmations are enabled in Supabase (default), session will be null.
+    // Returning null here tells the UI to show "Check your email".
+    if (data.user && data.session) {
+        return { 
+            id: data.user.id, 
+            email: data.user.email!, 
+            name: data.user.user_metadata.name 
+        };
+    }
+    return null;
+  },
+
+  loginWithPassword: async (email: string, password: string): Promise<User | null> => {
+    if (!supabaseConfig.isConfigured) {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return { id: 'guest-local', email, name: 'Guest' };
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) throw error;
+
+    if (data.user && data.session) {
+        return { 
+            id: data.user.id, 
+            email: data.user.email!, 
+            name: data.user.user_metadata.name || 'User' 
+        };
+    }
+    return null;
+  },
+
+  login: async (email: string, name: string): Promise<User | null> => {
+    if (!supabaseConfig.isConfigured) {
       await new Promise(resolve => setTimeout(resolve, 600));
       return { id: 'guest-local', email, name };
     }
@@ -62,10 +115,7 @@ export const dbService = {
         emailRedirectTo: window.location.origin 
       } 
     });
-    if (error) {
-      console.error("Supabase Auth Error:", error.message);
-      throw error;
-    }
+    if (error) throw error;
     return { id: 'pending', email, name };
   },
 
@@ -90,8 +140,6 @@ export const dbService = {
 
   saveLead: async (email: string, source: 'newsletter' | 'contact', projectId: string): Promise<Lead> => {
     const newLead = { email, source, project_id: projectId, timestamp: Date.now() };
-    
-    // FIX: Return mock lead if offline
     if (!supabaseConfig.isConfigured) {
       return { ...newLead, id: Math.random().toString(36).substr(2, 9) };
     }
@@ -103,7 +151,6 @@ export const dbService = {
   },
 
   saveProject: async (website: WebsiteData) => {
-    // Always save locally first (Offline First architecture)
     const local = getLocalProjects();
     const index = local.findIndex(p => p.id === website.id);
     const projectWithTimestamp = { ...website, lastUpdated: Date.now() };
@@ -113,7 +160,6 @@ export const dbService = {
     
     saveLocalProjects(local);
 
-    // Only try cloud sync if configured
     if (supabaseConfig.isConfigured) {
       try {
         const { data: { user } } = await supabase.auth.getUser();
