@@ -243,7 +243,7 @@ CREATE TABLE IF NOT EXISTS leads (
                             Supabase limits free emails. To fix this, you MUST configure Custom SMTP in your Supabase Dashboard.
                         </p>
                         <ol className="list-decimal list-inside text-xs text-slate-400 space-y-2 mb-6 ml-2">
-                            <li>Go to <strong>Project Settings > Auth > SMTP Settings</strong></li>
+                            <li>Go to <strong>Project Settings &gt; Auth &gt; SMTP Settings</strong></li>
                             <li>Enable <strong>Custom SMTP</strong></li>
                             <li>Enter the credentials from your provider (Resend, SendGrid, etc).</li>
                         </ol>

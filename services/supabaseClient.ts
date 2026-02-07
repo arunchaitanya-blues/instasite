@@ -54,21 +54,21 @@ export const supabase = isConfigured
   : {
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
-        signInWithOtp: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
-        signInWithPassword: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
-        signUp: async () => ({ data: null, error: new Error("Supabase is not configured yet.") }),
+        signInWithOtp: async (...args: any[]) => ({ data: null, error: new Error("Supabase is not configured yet.") }),
+        signInWithPassword: async (...args: any[]) => ({ data: { user: null, session: null }, error: new Error("Supabase is not configured yet.") }),
+        signUp: async (...args: any[]) => ({ data: { user: null, session: null }, error: new Error("Supabase is not configured yet.") }),
         signOut: async () => {},
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } })
       },
       from: (table: string) => ({
-        select: () => ({ 
-          order: () => ({ 
-            eq: () => Promise.resolve({ data: [], error: null }),
-            limit: () => Promise.resolve({ data: [], error: null }) 
+        select: (...args: any[]) => ({ 
+          order: (...args: any[]) => ({ 
+            eq: (...args: any[]) => Promise.resolve({ data: [], error: null }),
+            limit: (...args: any[]) => Promise.resolve({ data: [], error: null }) 
           }) 
         }),
-        insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: null, error: new Error("Supabase not configured") }) }) }),
-        upsert: () => Promise.resolve({ data: null, error: new Error("Supabase not configured") }),
-        eq: () => ({ single: () => Promise.resolve({ data: null, error: null }) })
+        insert: (...args: any[]) => ({ select: (...args: any[]) => ({ single: () => Promise.resolve({ data: null, error: new Error("Supabase not configured") }) }) }),
+        upsert: (...args: any[]) => Promise.resolve({ data: null, error: new Error("Supabase not configured") }),
+        eq: (...args: any[]) => ({ single: () => Promise.resolve({ data: null, error: null }) })
       })
     } as any;
