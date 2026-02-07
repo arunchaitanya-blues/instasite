@@ -36,6 +36,20 @@ export interface Deployment {
   version: string;
 }
 
+export interface PricingTier {
+  name: string;
+  price: string;
+  description: string;
+  features: string[];
+  isPopular: boolean;
+  cta: string;
+}
+
+export interface FAQItem {
+  question: string;
+  answer: string;
+}
+
 export interface WebsiteData {
   id: string;
   config: {
@@ -62,6 +76,8 @@ export interface WebsiteData {
     imageUrl: string;
   };
   features: Feature[];
+  pricing?: PricingTier[];
+  faq?: FAQItem[];
   about: {
     title: string;
     content: string;

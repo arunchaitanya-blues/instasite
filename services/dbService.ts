@@ -1,6 +1,6 @@
 
 import { Lead, User, WebsiteData } from "../types";
-import { supabase } from "./supabaseClient";
+import { supabase, supabaseConfig } from "./supabaseClient";
 
 const PRO_STATUS_KEY = 'instantsite_pro_unlocked';
 const PROJECTS_KEY = 'instantsite_local_projects';
@@ -35,6 +35,10 @@ const saveLocalProjects = (projects: WebsiteData[]) => {
 
 export const dbService = {
   getCurrentUser: async (): Promise<User | null> => {
+    // If offline, we don't persist auth state between reloads unless we wanted to use localStorage for user
+    // For now, return null to force "Guest" mode
+    if (!supabaseConfig.isConfigured) return null;
+    
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return null;
@@ -43,17 +47,21 @@ export const dbService = {
   },
 
   login: async (email: string, name: string): Promise<User | null> => {
-    // Ensure redirect URL is clean and absolute
-    const redirectTo = window.location.origin.replace(/\/$/, '');
-    
+    // FIX: Handle offline/demo mode gracefully
+    if (!supabaseConfig.isConfigured) {
+      console.warn("Supabase not configured. Using Guest Mode (Local Storage Only).");
+      // Simulate network delay
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return { id: 'guest-local', email, name };
+    }
+
     const { error } = await supabase.auth.signInWithOtp({ 
       email, 
       options: { 
         data: { name },
-        emailRedirectTo: redirectTo
+        emailRedirectTo: window.location.origin 
       } 
     });
-    
     if (error) {
       console.error("Supabase Auth Error:", error.message);
       throw error;
@@ -61,12 +69,17 @@ export const dbService = {
     return { id: 'pending', email, name };
   },
 
-  logout: async () => { await supabase.auth.signOut(); },
+  logout: async () => { 
+    if (supabaseConfig.isConfigured) {
+      await supabase.auth.signOut(); 
+    }
+  },
 
   isProUnlocked: (): boolean => localStorage.getItem(PRO_STATUS_KEY) === 'true',
   unlockPro: () => localStorage.setItem(PRO_STATUS_KEY, 'true'),
 
   getLeads: async (projectId?: string): Promise<Lead[]> => {
+    if (!supabaseConfig.isConfigured) return [];
     try {
       let query = supabase.from('leads').select('*').order('timestamp', { ascending: false });
       if (projectId) query = query.eq('project_id', projectId);
@@ -78,32 +91,19 @@ export const dbService = {
   saveLead: async (email: string, source: 'newsletter' | 'contact', projectId: string): Promise<Lead> => {
     const newLead = { email, source, project_id: projectId, timestamp: Date.now() };
     
-    // 1. Try to fetch project details to get owner email
-    const project = await dbService.getProjectById(projectId);
-    
-    // 2. Trigger SMTP Email (Fire and Forget)
-    if (project?.contact?.email) {
-      fetch('/api/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          to: project.contact.email, // Send to the site owner
-          subject: `New Lead from ${project.config.businessName}`,
-          text: `You have a new submission!\n\nSource: ${source}\nEmail: ${email}\n\nCheck your dashboard for more details.`
-        })
-      }).catch(err => console.warn("Failed to send notification email:", err));
+    // FIX: Return mock lead if offline
+    if (!supabaseConfig.isConfigured) {
+      return { ...newLead, id: Math.random().toString(36).substr(2, 9) };
     }
 
     try {
       const { data } = await supabase.from('leads').insert([newLead]).select().single();
       return data as Lead;
-    } catch { 
-      // Fallback for offline mode or guest users
-      return { ...newLead, id: Math.random().toString(36).substr(2, 9) } as any; 
-    }
+    } catch { return { ...newLead, id: Math.random().toString(36).substr(2, 9) }; }
   },
 
   saveProject: async (website: WebsiteData) => {
+    // Always save locally first (Offline First architecture)
     const local = getLocalProjects();
     const index = local.findIndex(p => p.id === website.id);
     const projectWithTimestamp = { ...website, lastUpdated: Date.now() };
@@ -113,16 +113,19 @@ export const dbService = {
     
     saveLocalProjects(local);
 
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.from('projects').upsert({ 
-          ...website, 
-          user_id: user.id, 
-          updated_at: new Date().toISOString() 
-        }, { onConflict: 'id' });
-      }
-    } catch {}
+    // Only try cloud sync if configured
+    if (supabaseConfig.isConfigured) {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          await supabase.from('projects').upsert({ 
+            ...website, 
+            user_id: user.id, 
+            updated_at: new Date().toISOString() 
+          }, { onConflict: 'id' });
+        }
+      } catch {}
+    }
   },
 
   getProjects: async (): Promise<WebsiteData[]> => {
@@ -133,9 +136,13 @@ export const dbService = {
     const local = getLocalProjects();
     const found = local.find(p => p.id === id);
     if (found) return found;
-    try {
-      const { data } = await supabase.from('projects').select('*').eq('id', id).single();
-      return data as WebsiteData;
-    } catch { return null; }
+    
+    if (supabaseConfig.isConfigured) {
+      try {
+        const { data } = await supabase.from('projects').select('*').eq('id', id).single();
+        return data as WebsiteData;
+      } catch { return null; }
+    }
+    return null;
   }
 };

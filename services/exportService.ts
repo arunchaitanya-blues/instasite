@@ -3,7 +3,7 @@ import { WebsiteData } from "../types";
 
 export const exportService = {
   generateHTML: (data: WebsiteData): string => {
-    const { config, hero, features, about, contact, navigation, testimonials, groundedData } = data;
+    const { config, hero, features, pricing, faq, about, contact, navigation, testimonials, groundedData } = data;
     const primaryColor = config.primaryColor || '#6366f1';
     
     const fontMap: Record<string, string> = {
@@ -39,6 +39,33 @@ export const exportService = {
          <h3 class="text-3xl font-black mb-6 tracking-tight">${f.title}</h3>
          <p class="text-slate-500 leading-relaxed font-medium text-lg">${f.description}</p>
       </div>
+    `).join('');
+
+    const pricingItems = (pricing || []).map(p => `
+      <div class="p-8 relative ${aestheticClasses} ${p.isPopular ? 'border-2 border-indigo-600 transform md:-translate-y-4 z-10' : 'bg-white'}">
+          ${p.isPopular ? `<div class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-indigo-600 text-white px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Most Popular</div>` : ''}
+          <h3 class="text-xl font-black mb-2">${p.name}</h3>
+          <div class="flex items-baseline gap-1 mb-6">
+              <span class="text-4xl font-black tracking-tight">${p.price}</span>
+              <span class="text-slate-400 font-bold text-sm">/mo</span>
+          </div>
+          <p class="text-slate-500 mb-8 text-sm font-medium min-h-[2.5rem]">${p.description}</p>
+          <ul class="space-y-4 mb-8 text-left">
+              ${p.features.map(f => `
+                <li class="flex items-start gap-3 text-sm font-bold text-slate-700">
+                   <span class="text-emerald-500">✓</span> ${f}
+                </li>
+              `).join('')}
+          </ul>
+          <button class="w-full py-4 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${p.isPopular ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}">${p.cta}</button>
+      </div>
+    `).join('');
+
+    const faqItems = (faq || []).map(item => `
+        <div class="p-8 ${aestheticClasses} bg-white">
+            <h3 class="text-lg font-black mb-3">${item.question}</h3>
+            <p class="text-slate-500 leading-relaxed font-medium">${item.answer}</p>
+        </div>
     `).join('');
 
     const testimonialItems = (testimonials || []).map(t => `
@@ -117,6 +144,23 @@ export const exportService = {
         <div class="grid md:grid-cols-3 gap-8">${featureItems}</div>
       </div>
     </section>
+
+    ${pricing && pricing.length > 0 ? `
+    <section id="pricing" class="reveal-section py-32 bg-white scroll-mt-24">
+      <div class="max-w-7xl mx-auto px-6 text-center">
+         <h2 class="text-5xl font-black tracking-tight mb-4">Pricing Plans</h2>
+         <p class="text-slate-500 mb-16 text-xl">Choose the perfect plan for your needs.</p>
+         <div class="grid md:grid-cols-3 gap-8 items-start">${pricingItems}</div>
+      </div>
+    </section>` : ''}
+
+    ${faq && faq.length > 0 ? `
+    <section id="faq" class="reveal-section py-32 bg-slate-50 scroll-mt-24">
+      <div class="max-w-3xl mx-auto px-6">
+         <h2 class="text-4xl font-black text-center mb-16">Frequently Asked Questions</h2>
+         <div class="space-y-6">${faqItems}</div>
+      </div>
+    </section>` : ''}
 
     ${testimonials && testimonials.length > 0 ? `
     <section id="testimonials" class="reveal-section py-32 bg-slate-900 text-white scroll-mt-24">

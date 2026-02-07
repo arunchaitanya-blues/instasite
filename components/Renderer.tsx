@@ -9,15 +9,68 @@ interface RendererProps {
   isEditing?: boolean;
   onUpdate?: (data: Partial<WebsiteData>) => void;
   onLeadCapture?: () => void;
+  onAiRewrite?: (text: string, instruction: string) => Promise<string>;
 }
 
-const scrollToSection = (id: string) => {
-  if (!id) return;
-  const targetId = id.replace('#', '').trim().toLowerCase();
-  const element = document.getElementById(targetId);
-  if (element) {
-    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+// --- Icons ---
+const MagicWand = ({ className }: { className?: string }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" /></svg>
+);
+const PaintBucket = ({ className }: { className?: string }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" /></svg>
+);
+const TypeIcon = ({ className }: { className?: string }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" /></svg>
+);
+
+// --- Components ---
+
+const SectionWrapper = ({ 
+  children, 
+  id, 
+  title, 
+  isEditing, 
+  onLayoutChange 
+}: { 
+  children: React.ReactNode, 
+  id: string, 
+  title: string, 
+  isEditing: boolean,
+  onLayoutChange?: () => void
+}) => {
+  const [isHovered, setIsHovered] = useState(false);
+
+  if (!isEditing) return <div id={id} className="relative">{children}</div>;
+
+  return (
+    <div 
+      id={id}
+      className="relative group/section"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {/* Subtle Hover Indicator */}
+      <div className={`absolute top-0 left-0 w-1 h-full bg-blue-500 transition-opacity duration-300 ${isHovered ? 'opacity-100' : 'opacity-0'}`}></div>
+      
+      {isHovered && (
+        <div className="absolute top-4 right-4 z-[50] flex gap-2 animate-in fade-in slide-in-from-top-1">
+           <span className="px-2 py-1 bg-slate-100 text-slate-500 text-[10px] uppercase font-bold tracking-widest rounded shadow-sm border border-slate-200 pointer-events-none">
+             {title}
+           </span>
+           {onLayoutChange && (
+              <button 
+                onClick={(e) => { e.stopPropagation(); onLayoutChange(); }} 
+                className="bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-600 px-3 py-1 rounded shadow-sm border border-slate-200 text-xs font-bold flex items-center gap-2 transition-colors"
+              >
+                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" /></svg>
+                 Change Layout
+              </button>
+           )}
+        </div>
+      )}
+      {children}
+    </div>
+  );
 };
 
 const EditableText = ({ 
@@ -26,11 +79,11 @@ const EditableText = ({
   className = "", 
   element: Element = "span" as any, 
   style,
-  actionId,
   isEditing,
   isThisFieldEditing,
   onStartEdit,
-  onEndEdit
+  onEndEdit,
+  onAiRewrite
 }: { 
   text?: string; 
   onSave: (val: string) => void; 
@@ -42,113 +95,99 @@ const EditableText = ({
   isThisFieldEditing: boolean;
   onStartEdit: () => void;
   onEndEdit: () => void;
+  onAiRewrite?: (instruction: string) => void;
 }) => {
   const textRef = useRef<HTMLElement>(null);
-  const clickStartPos = useRef<{x: number, y: number} | null>(null);
+  const [showAiMenu, setShowAiMenu] = useState(false);
+  const [localIsLoading, setLocalIsLoading] = useState(false);
 
   useEffect(() => {
-    if (isThisFieldEditing && textRef.current) {
+    // Sync text prop to contentEditable when not editing or when changed externally
+    if (textRef.current && (!isThisFieldEditing || localIsLoading)) {
+      textRef.current.innerText = text;
+    }
+  }, [text, isThisFieldEditing, localIsLoading]);
+
+  useEffect(() => {
+    if (isThisFieldEditing && textRef.current && !localIsLoading) {
       textRef.current.focus();
-      const range = document.createRange();
-      range.selectNodeContents(textRef.current);
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(range);
     }
   }, [isThisFieldEditing]);
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    clickStartPos.current = { x: e.clientX, y: e.clientY };
+  const handleBlur = (e: any) => {
+    // Delay blur to allow button clicks in the AI menu
+    setTimeout(() => {
+        if (localIsLoading) return; // Don't stop editing if loading
+        const newText = e.target.innerText;
+        if (newText !== text) onSave(newText);
+        onEndEdit();
+        setShowAiMenu(false);
+    }, 200);
   };
 
-  const handleMouseUp = (e: React.MouseEvent) => {
-    if (!clickStartPos.current) return;
-    const dist = Math.sqrt(
-      Math.pow(e.clientX - clickStartPos.current.x, 2) + 
-      Math.pow(e.clientY - clickStartPos.current.y, 2)
-    );
-    clickStartPos.current = null;
-    if (dist > 5) return;
-    if (isThisFieldEditing) return;
-    if (actionId) {
-      e.preventDefault();
-      e.stopPropagation();
-      scrollToSection(actionId);
-    } else if (isEditing) {
-      onStartEdit();
-    }
-  };
-
-  const handleEditClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onStartEdit();
+  const triggerAiRewrite = async (opt: string) => {
+      if (!onAiRewrite) return;
+      setLocalIsLoading(true);
+      setShowAiMenu(false);
+      try {
+          await onAiRewrite(opt);
+          // We rely on the parent updating the 'text' prop, which triggers the useEffect above
+      } finally {
+          setLocalIsLoading(false);
+      }
   };
 
   if (!isEditing) {
-    return (
-      <Element 
-        className={`${className} ${actionId ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`} 
-        style={style}
-        onClick={() => actionId && scrollToSection(actionId)}
-      >
-        {text}
-      </Element>
-    );
+    return <Element className={className} style={style}>{text}</Element>;
   }
 
-  const getCursorClass = () => {
-    if (isThisFieldEditing) return 'cursor-text';
-    if (actionId) return 'cursor-pointer';
-    return 'cursor-edit';
-  };
-
   return (
-    <div className={`relative group/edit-container inline-block align-middle max-w-full`}>
+    <div className={`relative inline-block max-w-full group/edit ${isThisFieldEditing ? 'z-[60]' : ''}`}>
       <Element 
         ref={textRef}
         contentEditable={isThisFieldEditing}
         suppressContentEditableWarning
-        onBlur={(e: any) => {
-          onEndEdit();
-          const newText = e.target.innerText;
-          if (newText !== text) onSave(newText);
+        onClick={(e: React.MouseEvent) => {
+            e.stopPropagation();
+            if (!isThisFieldEditing) onStartEdit();
         }}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement).blur();
-          }
-        }}
-        onMouseDown={handleMouseDown}
-        onMouseUp={handleMouseUp}
-        className={`${className} outline-none transition-all relative z-10 
+        onBlur={handleBlur}
+        className={`${className} outline-none transition-all duration-200
           ${isThisFieldEditing 
-            ? 'ring-2 ring-indigo-600 ring-offset-2 bg-white text-slate-900 rounded-sm shadow-xl' 
-            : 'hover:bg-indigo-50/30'}
-          ${getCursorClass()}
-          select-none
+            ? 'cursor-text relative z-[60]' 
+            : 'cursor-text hover:bg-blue-50/50 hover:shadow-[0_0_0_2px_rgba(59,130,246,0.3)] rounded-sm'}
+          ${localIsLoading ? 'opacity-50 animate-pulse' : 'opacity-100'}
         `}
-        style={{ 
-          ...style,
-          display: 'inline-block',
-          minWidth: '1ch',
-          touchAction: 'pan-y'
-        }}
-      >
-        {text}
-      </Element>
+        style={style}
+      />
 
-      {isEditing && !isThisFieldEditing && (
-        <button
-          onClick={handleEditClick}
-          type="button"
-          title="Edit Text"
-          className="absolute -top-3 -right-3 bg-indigo-600 text-white w-7 h-7 rounded-full opacity-0 group-hover/edit-container:opacity-100 transition-all hover:scale-110 z-20 shadow-lg border-2 border-white flex items-center justify-center cursor-pointer pointer-events-auto"
-        >
-          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-          </svg>
-        </button>
+      {/* Floating Toolbar */}
+      {isThisFieldEditing && !localIsLoading && (
+        <div className="absolute -top-10 left-0 h-8 bg-slate-900 text-white rounded shadow-xl flex items-center p-0.5 gap-0.5 z-[70] animate-in fade-in zoom-in-95 origin-bottom-left">
+          <button 
+            onMouseDown={(e) => e.preventDefault()} 
+            onClick={() => setShowAiMenu(!showAiMenu)} 
+            className="px-2 h-full hover:bg-slate-700 rounded-sm flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-300 transition-colors whitespace-nowrap"
+          >
+            <MagicWand className="w-3 h-3" /> AI Rewrite
+          </button>
+        </div>
+      )}
+
+      {/* AI Menu Options */}
+      {showAiMenu && isThisFieldEditing && !localIsLoading && (
+        <div className="absolute top-full left-0 mt-1 w-48 bg-white border border-slate-200 shadow-xl rounded-lg overflow-hidden z-[80] animate-in fade-in slide-in-from-top-1">
+            {['Make it punchier', 'Make it professional', 'Shorten it', 'Expand it', 'Fix grammar'].map(opt => (
+                <button 
+                    key={opt}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => { e.stopPropagation(); triggerAiRewrite(opt); }}
+                    className="w-full text-left px-4 py-2 hover:bg-blue-50 text-xs font-medium text-slate-700 border-b border-slate-50 last:border-0 transition-colors"
+                >
+                    {opt}
+                </button>
+            ))}
+        </div>
       )}
     </div>
   );
@@ -172,59 +211,42 @@ const EditableImage = ({
   const handleStockSearch = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isEditing || isGenerating) return;
-    
-    const response = prompt("What kind of image are you looking for? (e.g., 'Modern architecture', 'Coffee shop', 'Minimalist office'):", "");
+    const response = prompt("Image Keyword (e.g., 'Minimalist office'):", "");
     if (response) {
       setIsGenerating(true);
       try {
         const newUrl = await generateAIImage(response, aspectRatio);
         onSave(newUrl);
-      } catch (err) {
-        alert("Failed to fetch image. Please try again.");
-      } finally {
-        setIsGenerating(false);
-      }
+      } finally { setIsGenerating(false); }
     }
   };
 
   const handleChangeImage = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isEditing) return;
-    const response = prompt("Enter a direct image URL:", "");
-    if (response && response.startsWith('http')) {
-      onSave(response);
-    } else if (response) {
-      onSave(`https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=1200&kw=${encodeURIComponent(response)}`);
-    }
+    const response = prompt("Enter Image URL:", "");
+    if (response) onSave(response);
   };
 
   return (
-    <div className={`relative group/img-container overflow-hidden ${className}`} style={{ touchAction: 'pan-y' }}>
+    <div className={`relative group/img-container overflow-hidden ${className}`}>
+        {isEditing && (
+             <div className="absolute inset-0 bg-blue-500/0 group-hover/img-container:bg-blue-500/10 transition-colors z-20 pointer-events-none"></div>
+        )}
       {isGenerating && (
-        <div className="absolute inset-0 z-20 bg-slate-900/60 backdrop-blur-md flex flex-col items-center justify-center text-white text-center p-4">
-          <div className="w-10 h-10 border-4 border-white border-t-transparent rounded-full animate-spin mb-3"></div>
-          <span className="text-[10px] font-black uppercase tracking-widest">Searching Premium Assets...</span>
+        <div className="absolute inset-0 z-30 bg-slate-900/20 backdrop-blur-sm flex items-center justify-center text-white">
+          <div className="w-8 h-8 border-4 border-white border-t-transparent rounded-full animate-spin"></div>
         </div>
       )}
-      <img 
-        src={src || 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=1200'} 
-        className="w-full h-full object-cover transition-transform duration-1000 group-hover/img-container:scale-105 select-none pointer-events-none" 
-        alt="Visual Content" 
-      />
+      <img src={src} className="w-full h-full object-cover transition-transform duration-700 group-hover/img-container:scale-105" alt="Content" />
+      
       {isEditing && (
-        <div className="absolute inset-0 bg-indigo-600/20 opacity-0 group-hover/img-container:opacity-100 flex flex-col items-center justify-center gap-3 transition-opacity backdrop-blur-sm z-10">
-          <button 
-            onClick={handleStockSearch}
-            disabled={isGenerating}
-            className="bg-white px-5 py-2.5 rounded-full font-black text-[10px] uppercase tracking-widest text-indigo-600 shadow-xl hover:scale-105 transition-transform flex items-center gap-2"
-          >
-            🔍 Search Premium Stock
+        <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover/img-container:opacity-100 transition-opacity z-30 pointer-events-auto scale-90 group-hover/img-container:scale-100">
+          <button onClick={handleStockSearch} className="bg-white/90 backdrop-blur text-slate-700 p-2 rounded-lg shadow-lg hover:text-blue-600 hover:scale-105 transition-all" title="AI Replace">
+            <MagicWand className="w-4 h-4" />
           </button>
-          <button 
-            onClick={handleChangeImage}
-            className="bg-slate-900 px-5 py-2.5 rounded-full font-black text-[10px] uppercase tracking-widest text-white shadow-xl hover:scale-105 transition-transform flex items-center gap-2"
-          >
-            Manual URL
+          <button onClick={handleChangeImage} className="bg-white/90 backdrop-blur text-slate-700 p-2 rounded-lg shadow-lg hover:text-blue-600 hover:scale-105 transition-all" title="Set URL">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
           </button>
         </div>
       )}
@@ -232,34 +254,82 @@ const EditableImage = ({
   );
 };
 
-const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, onLeadCapture }) => {
-  const [emailInput, setEmailInput] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+const DesignPanel = ({ config, onUpdate }: { config: any, onUpdate: (c: any) => void }) => {
+    return (
+        <div className="w-64 bg-white border-r border-slate-200 h-full flex flex-col shrink-0 z-20 shadow-lg">
+            <div className="p-6 border-b border-slate-100">
+                <h3 className="font-black text-xs uppercase tracking-widest text-slate-400">Design System</h3>
+            </div>
+            <div className="p-6 space-y-10 overflow-y-auto custom-scrollbar flex-1">
+                <div>
+                    <label className="text-xs font-bold text-slate-900 mb-4 flex items-center gap-2"><PaintBucket className="w-3 h-3 text-slate-400"/> Color Palette</label>
+                    <div className="grid grid-cols-4 gap-3">
+                        {['#6366f1', '#2563eb', '#0891b2', '#10b981', '#f59e0b', '#f43f5e', '#111827', '#64748b'].map(c => (
+                            <button 
+                                key={c}
+                                onClick={() => onUpdate({ primaryColor: c })}
+                                className={`w-8 h-8 rounded-full border shadow-sm transition-all ${config.primaryColor === c ? 'ring-2 ring-offset-2 ring-slate-900 border-transparent scale-110' : 'border-slate-100 hover:scale-110'}`}
+                                style={{ backgroundColor: c }}
+                            />
+                        ))}
+                    </div>
+                </div>
+
+                <div>
+                    <label className="text-xs font-bold text-slate-900 mb-4 flex items-center gap-2"><TypeIcon className="w-3 h-3 text-slate-400"/> Typography</label>
+                    <div className="space-y-2">
+                        {['sans-serif', 'serif', 'mono'].map(f => (
+                            <button 
+                                key={f} 
+                                onClick={() => onUpdate({ fontFamily: f })}
+                                className={`w-full text-left px-4 py-3 rounded-xl text-sm border transition-all ${config.fontFamily === f ? 'border-blue-500 bg-blue-50 text-blue-700 font-medium ring-1 ring-blue-500' : 'border-slate-200 hover:border-slate-300 text-slate-600'}`}
+                            >
+                                <span style={{ fontFamily: f === 'mono' ? 'monospace' : f === 'serif' ? 'serif' : 'sans-serif' }}>
+                                    {f === 'sans-serif' ? 'Inter / Modern' : f === 'serif' ? 'Editorial / Serif' : 'Code / Mono'}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div>
+                    <label className="text-xs font-bold text-slate-900 mb-4 block">Aesthetic Style</label>
+                    <div className="grid grid-cols-1 gap-2">
+                        {['glass', 'bold', 'soft', 'minimal'].map(s => (
+                            <button
+                                key={s}
+                                onClick={() => onUpdate({ aesthetic: s })}
+                                className={`px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider text-left border transition-all ${config.aesthetic === s ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300 hover:text-slate-700'}`}
+                            >
+                                {s}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// --- Main Renderer ---
+
+const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, onAiRewrite }) => {
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
 
-  // Destructure with Safe Defaults for NULL values (|| handles null & undefined)
-  const id = data?.id || 'preview';
-  const config = data?.config || {
-      primaryColor: '#6366f1',
-      secondaryColor: '#f8fafc',
-      fontFamily: 'sans-serif',
-      businessName: 'Innovate',
-      logoText: 'IN',
-      seoDescription: 'Premium Experience',
-      layoutVariant: 'centered',
-      aesthetic: 'glass'
-  };
-  const hero = data?.hero || { title: 'Elevate Your Digital Presence', subtitle: 'Crafting future-ready solutions for bold brands.', ctaText: 'Get Started', imageUrl: '' };
-  const features = data?.features || [];
-  const about = data?.about || { title: 'Our Narrative', content: 'We redefine excellence through innovation and design.', imageUrl: '' };
-  const navigation = data?.navigation || [];
-  const testimonials = data?.testimonials || [];
-  const contact = data?.contact || { address: 'Silicon Valley, CA', email: 'hello@brand.ai', phone: '+1 555 000' };
-  const footer = data?.footer || { tagline: 'Innovate the future today.' };
-  const groundedData = data?.groundedData || { location: '', phone: '', whatsapp: '', hours: '' };
-
-  const primaryColor = config.primaryColor || '#6366f1';
+  const { 
+    id,
+    config, 
+    hero, 
+    features, 
+    pricing,
+    faq,
+    about, 
+    navigation,
+    testimonials,
+    contact,
+    footer,
+    groundedData
+  } = data;
 
   const fontMap: Record<string, string> = {
     'serif': "'Georgia', serif",
@@ -269,179 +339,34 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
   };
   const activeFont = fontMap[config.fontFamily] || fontMap['sans-serif'];
 
-  useEffect(() => {
-    const sections = document.querySelectorAll('.reveal-section');
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) entry.target.classList.add('visible');
-      });
-    }, { threshold: 0.1 });
-    sections.forEach((s) => observer.observe(s));
-    return () => sections.forEach((s) => observer.unobserve(s));
-  }, [data]);
-
-  const handleSubscribe = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isEditing || !emailInput.includes('@')) return;
-    setIsSubmitting(true);
-    await new Promise(r => setTimeout(r, 800));
-    await dbService.saveLead(emailInput, 'newsletter', id);
-    setIsSubmitting(false);
-    setIsSuccess(true);
-    setEmailInput('');
-    onLeadCapture?.();
-    setTimeout(() => setIsSuccess(false), 3000);
+  const handleAiRewrite = async (text: string, instruction: string, callback: (val: string) => void) => {
+    if (!onAiRewrite) return;
+    try {
+        const newText = await onAiRewrite(text, instruction);
+        callback(newText);
+    } catch(e) {
+        alert("AI Rewrite failed. Please try again.");
+    }
   };
 
   const getAestheticClasses = () => {
     switch(config.aesthetic) {
       case 'glass': return 'backdrop-blur-md bg-white/70 border border-white/20 shadow-2xl';
-      case 'bold': return 'shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] border-4 border-black rounded-none bg-white';
+      case 'bold': return 'shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] border-4 border-black rounded-none bg-white';
       case 'soft': return 'rounded-[3rem] shadow-xl shadow-indigo-100/50 border-none bg-white';
       default: return 'rounded-2xl shadow-lg border border-slate-100 bg-white';
     }
   };
 
-  const renderHero = () => {
-    const { layoutVariant } = config;
-
-    if (layoutVariant === 'glass-hero') {
-      return (
-        <section id="home" className="reveal-section relative min-h-[70vh] lg:min-h-[90vh] flex items-center justify-center overflow-hidden p-4 lg:p-6 scroll-mt-24">
-          <div className="absolute inset-0 z-0">
-            <EditableImage 
-              isEditing={isEditing} 
-              src={hero.imageUrl} 
-              aspectRatio="16:9"
-              onSave={(v) => onUpdate?.({ hero: { ...hero, imageUrl: v } })} 
-              className="w-full h-full object-cover opacity-80" 
-            />
-          </div>
-          <div className={`relative z-10 max-w-4xl p-8 md:p-16 lg:p-24 ${getAestheticClasses()} bg-white/80 backdrop-blur-2xl text-center flex flex-col items-center`}>
-            <EditableText 
-              element="h1" 
-              text={hero.title} 
-              className="text-4xl md:text-6xl lg:text-8xl font-black leading-tight lg:leading-[0.9] tracking-tighter mb-6 lg:mb-8" 
-              isEditing={isEditing} 
-              isThisFieldEditing={editingFieldId === 'hero-title'}
-              onStartEdit={() => setEditingFieldId('hero-title')}
-              onEndEdit={() => setEditingFieldId(null)}
-              onSave={(v) => onUpdate?.({ hero: { ...hero, title: v } })} 
-            />
-            <EditableText 
-              element="p" 
-              text={hero.subtitle} 
-              className="text-lg md:text-xl lg:text-2xl text-slate-700 font-medium mb-10 lg:mb-12 leading-relaxed" 
-              isEditing={isEditing} 
-              isThisFieldEditing={editingFieldId === 'hero-subtitle'}
-              onStartEdit={() => setEditingFieldId('hero-subtitle')}
-              onEndEdit={() => setEditingFieldId(null)}
-              onSave={(v) => onUpdate?.({ hero: { ...hero, subtitle: v } })} 
-            />
-            <button className="px-8 lg:px-12 py-4 lg:py-6 rounded-full text-white font-black text-lg lg:text-xl shadow-2xl transition-transform hover:-translate-y-1" style={{ backgroundColor: primaryColor }}>
-              {hero.ctaText}
-            </button>
-          </div>
-        </section>
-      );
-    }
-
-    if (layoutVariant === 'minimal') {
-      return (
-        <section id="home" className="reveal-section py-16 lg:py-40 px-6 max-w-4xl mx-auto text-center scroll-mt-24">
-          <div className="mb-8 lg:mb-12 flex justify-center">
-            <EditableImage 
-              isEditing={isEditing} 
-              src={hero.imageUrl} 
-              aspectRatio="1:1"
-              onSave={(v) => onUpdate?.({ hero: { ...hero, imageUrl: v } })} 
-              className="w-32 h-32 lg:w-48 lg:h-48 rounded-full shadow-2xl" 
-            />
-          </div>
-          <EditableText 
-            element="h1" 
-            text={hero.title} 
-            className="text-4xl lg:text-7xl font-black leading-tight tracking-tighter mb-8" 
-            isEditing={isEditing} 
-            isThisFieldEditing={editingFieldId === 'hero-title'}
-            onStartEdit={() => setEditingFieldId('hero-title')}
-            onEndEdit={() => setEditingFieldId(null)}
-            onSave={(v) => onUpdate?.({ hero: { ...hero, title: v } })} 
-          />
-          <EditableText 
-            element="p" 
-            text={hero.subtitle} 
-            className="text-lg lg:text-xl text-slate-500 font-medium mb-10 lg:mb-12 leading-relaxed max-w-2xl mx-auto" 
-            isEditing={isEditing} 
-            isThisFieldEditing={editingFieldId === 'hero-subtitle'}
-            onStartEdit={() => setEditingFieldId('hero-subtitle')}
-            onEndEdit={() => setEditingFieldId(null)}
-            onSave={(v) => onUpdate?.({ hero: { ...hero, subtitle: v } })} 
-          />
-          <button className="px-10 lg:px-12 py-4 lg:py-5 rounded-full text-white font-black text-base lg:text-lg shadow-xl" style={{ backgroundColor: primaryColor }}>
-            {hero.ctaText}
-          </button>
-        </section>
-      );
-    }
-
-    const gridClass = layoutVariant === 'centered' ? 'grid-cols-1 text-center items-center' : 'lg:grid-cols-2 text-left';
-    const reverseClass = layoutVariant === 'reverse-split' ? 'lg:flex-row-reverse' : 'lg:flex-row';
-
-    return (
-      <section id="home" className="reveal-section py-12 lg:py-32 px-6 max-w-7xl mx-auto scroll-mt-24">
-        <div className={`flex flex-col gap-12 lg:gap-20 ${reverseClass} ${layoutVariant === 'centered' ? 'items-center text-center' : ''}`}>
-          <div className={layoutVariant === 'centered' ? 'max-w-4xl' : 'lg:w-1/2'}>
-            <EditableText 
-              element="h1" 
-              text={hero.title} 
-              className="text-4xl md:text-6xl lg:text-9xl font-black leading-tight lg:leading-[0.9] tracking-tighter mb-8 lg:mb-10" 
-              isEditing={isEditing} 
-              isThisFieldEditing={editingFieldId === 'hero-title'}
-              onStartEdit={() => setEditingFieldId('hero-title')}
-              onEndEdit={() => setEditingFieldId(null)}
-              onSave={(v) => onUpdate?.({ hero: { ...hero, title: v } })} 
-            />
-            <EditableText 
-              element="p" 
-              text={hero.subtitle} 
-              className="text-lg md:text-2xl lg:text-3xl text-slate-500 font-medium mb-10 lg:mb-12 leading-relaxed" 
-              isEditing={isEditing} 
-              isThisFieldEditing={editingFieldId === 'hero-subtitle'}
-              onStartEdit={() => setEditingFieldId('hero-subtitle')}
-              onEndEdit={() => setEditingFieldId(null)}
-              onSave={(v) => onUpdate?.({ hero: { ...hero, subtitle: v } })} 
-            />
-            <div className={`flex flex-wrap gap-4 ${layoutVariant === 'centered' ? 'justify-center' : ''}`}>
-               <button className="px-10 lg:px-12 py-4 lg:py-6 rounded-full text-white font-black text-lg lg:text-xl shadow-2xl transition-transform hover:-translate-y-1" style={{ backgroundColor: primaryColor }}>
-                 {hero.ctaText}
-               </button>
-               <button className="px-10 lg:px-12 py-4 lg:py-6 rounded-full border-2 border-slate-200 font-black text-lg lg:text-xl hover:bg-slate-50 transition-colors">
-                 Learn More
-               </button>
-            </div>
-          </div>
-          <div className={layoutVariant === 'centered' ? 'w-full' : 'lg:w-1/2'}>
-            <EditableImage 
-              isEditing={isEditing} 
-              src={hero.imageUrl} 
-              onSave={(v) => onUpdate?.({ hero: { ...hero, imageUrl: v } })} 
-              className={`${getAestheticClasses()} aspect-[16/10]`} 
-            />
-          </div>
-        </div>
-      </section>
-    );
-  };
-
-  return (
+  const renderContent = () => (
     <div 
-      style={{ fontFamily: activeFont, touchAction: 'pan-y' }} 
-      className="w-full bg-white text-slate-900 min-h-full pb-20 overscroll-contain relative"
+        style={{ fontFamily: activeFont }} 
+        className={`w-full bg-white text-slate-900 min-h-full transition-colors duration-500`}
+        onClick={() => setEditingFieldId(null)} 
     >
-      <nav className="sticky top-0 z-50 p-4 lg:p-6 pointer-events-none">
-        <div className={`max-w-7xl mx-auto px-6 lg:px-8 py-3 lg:py-4 flex justify-between items-center rounded-full pointer-events-auto bg-white/95 backdrop-blur-xl shadow-2xl border border-slate-100`}>
-          <div className="text-xl lg:text-2xl font-black tracking-tighter" style={{ color: primaryColor }}>
+      <nav className="sticky top-0 z-[40] p-4 pointer-events-none">
+        <div className={`max-w-7xl mx-auto px-6 py-3 flex justify-between items-center pointer-events-auto transition-all ${isEditing ? 'hover:shadow-2xl' : ''} ${getAestheticClasses()}`}>
+          <div className="text-xl font-black tracking-tighter" style={{ color: config.primaryColor }}>
             <EditableText 
               isEditing={isEditing} 
               text={config.logoText || config.businessName} 
@@ -451,236 +376,331 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
               onSave={(v) => onUpdate?.({ config: { ...config, logoText: v } })} 
             />
           </div>
-          <div className="hidden md:flex gap-6 lg:gap-10 items-center font-bold text-sm uppercase tracking-widest text-slate-400">
+          <div className="hidden md:flex gap-6 items-center font-bold text-sm uppercase tracking-widest text-slate-400">
             {navigation.map((item, idx) => (
-              <div key={idx} className="hover:text-black transition-colors cursor-pointer">
-                <EditableText 
-                  isEditing={isEditing} 
-                  text={item.label} 
-                  actionId={item.href}
-                  isThisFieldEditing={editingFieldId === `nav-${idx}`}
-                  onStartEdit={() => setEditingFieldId(`nav-${idx}`)}
-                  onEndEdit={() => setEditingFieldId(null)}
-                  onSave={(v) => {
-                    const nextNav = [...navigation];
-                    nextNav[idx] = { ...nextNav[idx], label: v };
-                    onUpdate?.({ navigation: nextNav });
-                  }} 
-                />
-              </div>
+              <EditableText 
+                key={idx}
+                isEditing={isEditing} 
+                text={item.label} 
+                isThisFieldEditing={editingFieldId === `nav-${idx}`}
+                onStartEdit={() => setEditingFieldId(`nav-${idx}`)}
+                onEndEdit={() => setEditingFieldId(null)}
+                onSave={(v) => {
+                  const nextNav = [...navigation];
+                  nextNav[idx] = { ...nextNav[idx], label: v };
+                  onUpdate?.({ navigation: nextNav });
+                }} 
+              />
             ))}
-            <button 
-              onClick={() => scrollToSection('#contact')}
-              className="px-5 lg:px-6 py-2 lg:py-2.5 rounded-full text-white shadow-lg transition-transform hover:scale-105 active:scale-95 text-xs tracking-widest uppercase font-black" 
-              style={{ backgroundColor: primaryColor }}
-            >
-              Contact
-            </button>
           </div>
-          <button onClick={() => scrollToSection('#home')} className="md:hidden text-slate-400">
-             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
-          </button>
         </div>
       </nav>
 
-      {renderHero()}
+      <SectionWrapper 
+        id="hero" 
+        title="Hero Section" 
+        isEditing={isEditing} 
+        onLayoutChange={() => {
+            const layouts = ['centered', 'split', 'minimal', 'glass-hero'];
+            const current = layouts.indexOf(config.layoutVariant);
+            const next = layouts[(current + 1) % layouts.length];
+            onUpdate?.({ config: { ...config, layoutVariant: next as any } });
+        }}
+      >
+        <section className="py-20 lg:py-32 px-6 max-w-7xl mx-auto flex flex-col items-center text-center relative transition-all duration-500">
+           {config.layoutVariant === 'glass-hero' && (
+               <div className="absolute inset-0 z-0 opacity-20">
+                   <img src={hero.imageUrl} className="w-full h-full object-cover" />
+               </div>
+           )}
+           <div className={`relative z-10 flex flex-col items-center w-full transition-all duration-500 ${config.layoutVariant === 'split' ? 'lg:flex-row lg:text-left gap-20' : ''}`}>
+             <div className="flex-1">
+                <EditableText 
+                    element="h1"
+                    text={hero.title} 
+                    className="text-5xl lg:text-8xl font-black tracking-tighter mb-8 leading-[0.9]"
+                    isEditing={isEditing} 
+                    isThisFieldEditing={editingFieldId === 'hero-title'}
+                    onStartEdit={() => setEditingFieldId('hero-title')}
+                    onEndEdit={() => setEditingFieldId(null)}
+                    onSave={(v) => onUpdate?.({ hero: { ...hero, title: v } })}
+                    onAiRewrite={(instruction) => handleAiRewrite(hero.title, instruction, (v) => onUpdate?.({ hero: { ...hero, title: v } }))} 
+                />
+                <EditableText 
+                    element="p"
+                    text={hero.subtitle} 
+                    className="text-xl text-slate-500 font-medium mb-10 max-w-2xl"
+                    isEditing={isEditing} 
+                    isThisFieldEditing={editingFieldId === 'hero-sub'}
+                    onStartEdit={() => setEditingFieldId('hero-sub')}
+                    onEndEdit={() => setEditingFieldId(null)}
+                    onSave={(v) => onUpdate?.({ hero: { ...hero, subtitle: v } })}
+                    onAiRewrite={(instruction) => handleAiRewrite(hero.subtitle, instruction, (v) => onUpdate?.({ hero: { ...hero, subtitle: v } }))} 
+                />
+                <div className="inline-block">
+                    <button className="px-10 py-5 rounded-full text-white font-black text-lg shadow-xl" style={{ backgroundColor: config.primaryColor }}>
+                        <EditableText 
+                            text={hero.ctaText} 
+                            isEditing={isEditing} 
+                            isThisFieldEditing={editingFieldId === 'hero-cta'}
+                            onStartEdit={() => setEditingFieldId('hero-cta')}
+                            onEndEdit={() => setEditingFieldId(null)}
+                            onSave={(v) => onUpdate?.({ hero: { ...hero, ctaText: v } })} 
+                        />
+                    </button>
+                </div>
+             </div>
+             {(config.layoutVariant === 'split' || config.layoutVariant === 'centered') && (
+                 <div className={`flex-1 w-full ${config.layoutVariant === 'centered' ? 'mt-12 max-w-4xl' : ''}`}>
+                    <EditableImage 
+                        src={hero.imageUrl} 
+                        isEditing={isEditing} 
+                        onSave={(v) => onUpdate?.({ hero: { ...hero, imageUrl: v } })} 
+                        className={`aspect-video w-full object-cover ${getAestheticClasses()}`}
+                    />
+                 </div>
+             )}
+           </div>
+        </section>
+      </SectionWrapper>
 
-      <section id="features" className="reveal-section py-20 lg:py-32 bg-slate-50 px-6 scroll-mt-24">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-12 lg:mb-20">
-            <h2 className="text-3xl lg:text-6xl font-black tracking-tight mb-6">Built for Excellence</h2>
-            <div className="w-16 lg:w-24 h-1.5 lg:h-2 mx-auto rounded-full" style={{ backgroundColor: primaryColor }}></div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-10">
+      <SectionWrapper id="features" title="Features Grid" isEditing={isEditing}>
+        <section className="py-20 bg-slate-50 px-6">
+          <div className="max-w-7xl mx-auto grid md:grid-cols-3 gap-8">
             {features.map((f, i) => (
-              <div key={i} className={`p-8 lg:p-12 transition-all hover:-translate-y-2 group ${getAestheticClasses()} bg-white`}>
-                <div className="text-5xl lg:text-6xl mb-6 lg:mb-10">{f.icon || '✨'}</div>
-                <h3 className="text-2xl lg:text-3xl font-black mb-4 lg:mb-6 tracking-tight">
-                  <EditableText 
-                    text={f.title} 
-                    isEditing={isEditing}
-                    isThisFieldEditing={editingFieldId === `feat-title-${i}`}
-                    onStartEdit={() => setEditingFieldId(`feat-title-${i}`)}
-                    onEndEdit={() => setEditingFieldId(null)}
-                    onSave={(v) => {
-                      const nextFeat = [...features];
-                      nextFeat[i] = { ...nextFeat[i], title: v };
-                      onUpdate?.({ features: nextFeat });
-                    }} 
-                  />
+              <div key={i} className={`p-10 transition-all ${getAestheticClasses()} group hover:-translate-y-1`}>
+                <div className="text-5xl mb-6">{f.icon}</div>
+                <h3 className="text-2xl font-black mb-4">
+                    <EditableText 
+                        text={f.title} 
+                        isEditing={isEditing}
+                        isThisFieldEditing={editingFieldId === `ft-${i}`}
+                        onStartEdit={() => setEditingFieldId(`ft-${i}`)}
+                        onEndEdit={() => setEditingFieldId(null)}
+                        onSave={(v) => {
+                            const nf = [...features]; nf[i].title = v;
+                            onUpdate?.({ features: nf });
+                        }} 
+                        onAiRewrite={(inst) => handleAiRewrite(f.title, inst, (v) => {
+                            const nf = [...features]; nf[i].title = v;
+                            onUpdate?.({ features: nf });
+                        })}
+                    />
                 </h3>
-                <p className="text-slate-500 font-medium text-base lg:text-lg leading-relaxed">
-                  <EditableText 
-                    text={f.description} 
-                    isEditing={isEditing}
-                    isThisFieldEditing={editingFieldId === `feat-desc-${i}`}
-                    onStartEdit={() => setEditingFieldId(`feat-desc-${i}`)}
-                    onEndEdit={() => setEditingFieldId(null)}
-                    onSave={(v) => {
-                      const nextFeat = [...features];
-                      nextFeat[i] = { ...nextFeat[i], description: v };
-                      onUpdate?.({ features: nextFeat });
-                    }} 
-                  />
+                <p className="text-slate-500 font-medium leading-relaxed">
+                    <EditableText 
+                        text={f.description} 
+                        isEditing={isEditing}
+                        isThisFieldEditing={editingFieldId === `fd-${i}`}
+                        onStartEdit={() => setEditingFieldId(`fd-${i}`)}
+                        onEndEdit={() => setEditingFieldId(null)}
+                        onSave={(v) => {
+                            const nf = [...features]; nf[i].description = v;
+                            onUpdate?.({ features: nf });
+                        }} 
+                        onAiRewrite={(inst) => handleAiRewrite(f.description, inst, (v) => {
+                            const nf = [...features]; nf[i].description = v;
+                            onUpdate?.({ features: nf });
+                        })}
+                    />
                 </p>
               </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      <section id="about" className="reveal-section py-20 lg:py-32 px-6 scroll-mt-24">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center gap-12 lg:gap-24">
-          <div className="lg:w-1/2 w-full">
-            <EditableImage 
-              isEditing={isEditing} 
-              src={about.imageUrl} 
-              aspectRatio="1:1"
-              onSave={(v) => onUpdate?.({ about: { ...about, imageUrl: v } })} 
-              className="rounded-[2.5rem] lg:rounded-[4rem] shadow-2xl aspect-square" 
-            />
-          </div>
-          <div className="lg:w-1/2">
-            <span className="text-[10px] lg:text-xs font-black uppercase tracking-[0.4em] mb-4 lg:mb-8 block" style={{ color: primaryColor }}>The Brand Story</span>
-            <h2 className="text-4xl lg:text-8xl font-black tracking-tighter mb-6 lg:mb-10 leading-tight lg:leading-[0.9]">
-              <EditableText 
-                text={about.title} 
-                isEditing={isEditing}
-                isThisFieldEditing={editingFieldId === 'about-title'}
-                onStartEdit={() => setEditingFieldId('about-title')}
-                onEndEdit={() => setEditingFieldId(null)}
-                onSave={(v) => onUpdate?.({ about: { ...about, title: v } })} 
-              />
-            </h2>
-            <p className="text-xl lg:text-2xl text-slate-600 leading-relaxed font-medium mb-8 lg:mb-12">
-              <EditableText 
-                text={about.content} 
-                isEditing={isEditing}
-                isThisFieldEditing={editingFieldId === 'about-content'}
-                onStartEdit={() => setEditingFieldId('about-content')}
-                onEndEdit={() => setEditingFieldId(null)}
-                onSave={(v) => onUpdate?.({ about: { ...about, content: v } })} 
-              />
-            </p>
-            <button className="px-8 lg:px-10 py-4 lg:py-5 rounded-full text-white font-black text-base lg:text-lg shadow-xl" style={{ backgroundColor: primaryColor }}>
-              Explore Our Vision
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {testimonials.length > 0 && (
-        <section id="testimonials" className="reveal-section py-20 lg:py-32 bg-slate-900 text-white px-6 scroll-mt-24">
-          <div className="max-w-7xl mx-auto">
-            <h2 className="text-4xl lg:text-7xl font-black tracking-tighter mb-16 text-center">Trusted Everywhere.</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {testimonials.map((t, idx) => (
-                <div key={idx} className="bg-white/5 border border-white/10 p-8 lg:p-10 rounded-[2.5rem] backdrop-blur-xl">
-                  <p className="text-xl lg:text-2xl font-medium italic mb-10 leading-relaxed">"{t.quote}"</p>
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-800">
-                      <img src={`https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=facearea&facepad=2&w=100&h=100&q=80&sig=${idx}`} className="w-full h-full object-cover" alt={t.name} />
-                    </div>
-                    <div>
-                      <p className="font-black">{t.name}</p>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">{t.role}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </section>
+      </SectionWrapper>
+
+      {/* Pricing Section */}
+      {pricing && pricing.length > 0 && (
+        <SectionWrapper id="pricing" title="Pricing" isEditing={isEditing}>
+          <section className="py-24 px-6 bg-white">
+             <div className="max-w-7xl mx-auto text-center mb-16">
+                <h2 className="text-4xl lg:text-5xl font-black tracking-tight mb-4">Pricing Plans</h2>
+                <p className="text-slate-500">Choose the perfect plan for your needs.</p>
+             </div>
+             <div className="max-w-7xl mx-auto grid md:grid-cols-3 gap-8 items-start">
+               {pricing.map((tier, i) => (
+                 <div key={i} className={`p-8 relative ${getAestheticClasses()} ${tier.isPopular ? 'border-2 border-indigo-600 transform md:-translate-y-4 z-10' : ''}`}>
+                    {tier.isPopular && (
+                      <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-indigo-600 text-white px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                        Most Popular
+                      </div>
+                    )}
+                    <h3 className="text-xl font-black mb-2">
+                        <EditableText 
+                            text={tier.name}
+                            isEditing={isEditing}
+                            isThisFieldEditing={editingFieldId === `pr-n-${i}`}
+                            onStartEdit={() => setEditingFieldId(`pr-n-${i}`)}
+                            onEndEdit={() => setEditingFieldId(null)}
+                            onSave={(v) => { const np = [...pricing]; np[i].name = v; onUpdate?.({ pricing: np }); }}
+                        />
+                    </h3>
+                    <div className="flex items-baseline gap-1 mb-6">
+                        <span className="text-4xl font-black tracking-tight">
+                            <EditableText 
+                                text={tier.price}
+                                isEditing={isEditing}
+                                isThisFieldEditing={editingFieldId === `pr-p-${i}`}
+                                onStartEdit={() => setEditingFieldId(`pr-p-${i}`)}
+                                onEndEdit={() => setEditingFieldId(null)}
+                                onSave={(v) => { const np = [...pricing]; np[i].price = v; onUpdate?.({ pricing: np }); }}
+                            />
+                        </span>
+                        <span className="text-slate-400 font-bold text-sm">/mo</span>
+                    </div>
+                    <p className="text-slate-500 mb-8 text-sm font-medium h-10">
+                        <EditableText 
+                            text={tier.description}
+                            isEditing={isEditing}
+                            isThisFieldEditing={editingFieldId === `pr-d-${i}`}
+                            onStartEdit={() => setEditingFieldId(`pr-d-${i}`)}
+                            onEndEdit={() => setEditingFieldId(null)}
+                            onSave={(v) => { const np = [...pricing]; np[i].description = v; onUpdate?.({ pricing: np }); }}
+                        />
+                    </p>
+                    <ul className="space-y-4 mb-8 text-left">
+                        {tier.features.map((feat, fi) => (
+                           <li key={fi} className="flex items-start gap-3 text-sm font-bold text-slate-700">
+                               <span className="text-emerald-500">✓</span>
+                               <EditableText 
+                                    text={feat}
+                                    isEditing={isEditing}
+                                    isThisFieldEditing={editingFieldId === `pr-f-${i}-${fi}`}
+                                    onStartEdit={() => setEditingFieldId(`pr-f-${i}-${fi}`)}
+                                    onEndEdit={() => setEditingFieldId(null)}
+                                    onSave={(v) => { const np = [...pricing]; np[i].features[fi] = v; onUpdate?.({ pricing: np }); }}
+                                />
+                           </li>
+                        ))}
+                    </ul>
+                    <button className={`w-full py-4 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${tier.isPopular ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>
+                        <EditableText 
+                            text={tier.cta}
+                            isEditing={isEditing}
+                            isThisFieldEditing={editingFieldId === `pr-c-${i}`}
+                            onStartEdit={() => setEditingFieldId(`pr-c-${i}`)}
+                            onEndEdit={() => setEditingFieldId(null)}
+                            onSave={(v) => { const np = [...pricing]; np[i].cta = v; onUpdate?.({ pricing: np }); }}
+                        />
+                    </button>
+                 </div>
+               ))}
+             </div>
+          </section>
+        </SectionWrapper>
       )}
 
-      <footer id="contact" className="reveal-section py-20 lg:py-32 px-6 border-t border-slate-100 scroll-mt-24">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 lg:gap-24">
-          <div>
-            <h3 className="text-4xl lg:text-6xl font-black tracking-tighter mb-10 lg:mb-12">Connect With Us.</h3>
-            <div className="space-y-6 lg:space-y-8">
-               <div className="flex items-start gap-4 lg:gap-6">
-                 <div className="w-12 h-12 lg:w-14 lg:h-14 bg-slate-100 rounded-xl lg:rounded-2xl flex items-center justify-center text-2xl lg:text-3xl">📍</div>
-                 <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Global Studio</p>
-                    <p className="text-lg lg:text-xl font-bold">{contact.address || groundedData.location}</p>
-                 </div>
-               </div>
-               <div className="flex items-start gap-4 lg:gap-6">
-                 <div className="w-12 h-12 lg:w-14 lg:h-14 bg-slate-100 rounded-xl lg:rounded-2xl flex items-center justify-center text-2xl lg:text-3xl">✉️</div>
-                 <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Electronic Mail</p>
-                    <p className="text-lg lg:text-xl font-bold">{contact.email}</p>
-                 </div>
-               </div>
-            </div>
-          </div>
-          <div className={`p-8 lg:p-12 ${getAestheticClasses()}`}>
-             <h4 className="text-2xl lg:text-3xl font-black mb-4 lg:mb-6">Stay Updated</h4>
-             <p className="text-slate-500 font-medium mb-8 lg:mb-10 text-sm lg:text-base">{footer.tagline}</p>
-             <form onSubmit={handleSubscribe} className="space-y-4">
-               <input 
-                required
-                type="email"
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 lg:p-5 outline-none focus:ring-4 ring-indigo-500/10 font-bold" 
-                placeholder="email@example.com" 
-               />
-               <button 
-                type="submit"
-                disabled={isSubmitting || isSuccess}
-                className={`w-full py-4 lg:py-5 rounded-2xl font-black text-lg lg:text-xl transition-all shadow-xl ${isSuccess ? 'bg-emerald-500 text-white' : 'text-white'}`}
-                style={{ backgroundColor: isSuccess ? undefined : primaryColor }}
-               >
-                 {isSubmitting ? '...' : isSuccess ? 'Success!' : 'Join Ecosystem'}
-               </button>
-             </form>
-          </div>
-        </div>
-        
-        <div className="max-w-7xl mx-auto mt-20 lg:mt-32 pt-12 border-t border-slate-100 flex flex-col md:flex-row justify-between items-center gap-8">
-          <div className="text-xl lg:text-2xl font-black tracking-tighter" style={{ color: primaryColor }}>
-            {config.logoText || config.businessName}
-          </div>
-          <p className="text-slate-400 font-bold text-xs uppercase tracking-widest text-center">
-            © {new Date().getFullYear()} {config.businessName}. Built with InstantSite AI.
-          </p>
-          <div className="flex gap-6 lg:gap-10 text-[10px] lg:text-xs font-black uppercase tracking-widest text-slate-400">
-             <span className="hover:text-black cursor-pointer transition-colors">Privacy</span>
-             <span className="hover:text-black cursor-pointer transition-colors">Terms</span>
-          </div>
-        </div>
-      </footer>
-
-      {isEditing && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[200] animate-in slide-in-from-bottom-8">
-          <div className="bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-full p-2 flex items-center gap-2 shadow-2xl">
-            <div className="px-4 border-r border-white/10">
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Theme</span>
-            </div>
-            {(['glass', 'bold', 'soft'] as const).map(style => (
-              <button
-                key={style}
-                onClick={() => onUpdate?.({ config: { ...config, aesthetic: style } })}
-                className={`px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${config.aesthetic === style ? 'bg-white text-slate-900 shadow-lg' : 'text-slate-400 hover:text-white'}`}
-              >
-                {style}
-              </button>
-            ))}
-            <div className="w-px h-6 bg-white/10 mx-2"></div>
-            {(['#6366f1', '#10b981', '#f43f5e', '#f59e0b'] as const).map(color => (
-              <button
-                key={color}
-                onClick={() => onUpdate?.({ config: { ...config, primaryColor: color } })}
-                className={`w-6 h-6 rounded-full border-2 transition-transform hover:scale-125 ${config.primaryColor === color ? 'border-white scale-110' : 'border-transparent'}`}
-                style={{ backgroundColor: color }}
-              />
-            ))}
-          </div>
-        </div>
+      {/* FAQ Section */}
+      {faq && faq.length > 0 && (
+        <SectionWrapper id="faq" title="FAQ" isEditing={isEditing}>
+           <section className="py-24 px-6 bg-slate-50">
+             <div className="max-w-3xl mx-auto">
+                <h2 className="text-4xl font-black text-center mb-16">Frequently Asked Questions</h2>
+                <div className="space-y-6">
+                    {faq.map((item, i) => (
+                        <div key={i} className={`p-8 ${getAestheticClasses()} bg-white transition-all hover:shadow-xl`}>
+                            <h3 className="text-lg font-black mb-3">
+                                <EditableText 
+                                    text={item.question}
+                                    isEditing={isEditing}
+                                    isThisFieldEditing={editingFieldId === `fq-q-${i}`}
+                                    onStartEdit={() => setEditingFieldId(`fq-q-${i}`)}
+                                    onEndEdit={() => setEditingFieldId(null)}
+                                    onSave={(v) => { const nf = [...faq]; nf[i].question = v; onUpdate?.({ faq: nf }); }}
+                                    onAiRewrite={(inst) => handleAiRewrite(item.question, inst, (v) => { const nf = [...faq]; nf[i].question = v; onUpdate?.({ faq: nf }); })}
+                                />
+                            </h3>
+                            <p className="text-slate-500 leading-relaxed font-medium">
+                                <EditableText 
+                                    text={item.answer}
+                                    isEditing={isEditing}
+                                    isThisFieldEditing={editingFieldId === `fq-a-${i}`}
+                                    onStartEdit={() => setEditingFieldId(`fq-a-${i}`)}
+                                    onEndEdit={() => setEditingFieldId(null)}
+                                    onSave={(v) => { const nf = [...faq]; nf[i].answer = v; onUpdate?.({ faq: nf }); }}
+                                    onAiRewrite={(inst) => handleAiRewrite(item.answer, inst, (v) => { const nf = [...faq]; nf[i].answer = v; onUpdate?.({ faq: nf }); })}
+                                />
+                            </p>
+                        </div>
+                    ))}
+                </div>
+             </div>
+           </section>
+        </SectionWrapper>
       )}
+
+      <SectionWrapper id="about" title="About Section" isEditing={isEditing}>
+        <section className="py-32 px-6 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-20">
+            <div className="w-full md:w-1/2">
+                <EditableImage 
+                    src={about.imageUrl} 
+                    isEditing={isEditing} 
+                    aspectRatio="1:1"
+                    onSave={(v) => onUpdate?.({ about: { ...about, imageUrl: v } })} 
+                    className={`aspect-square w-full object-cover ${getAestheticClasses()}`}
+                />
+            </div>
+            <div className="w-full md:w-1/2">
+                <h2 className="text-5xl font-black tracking-tight mb-8">
+                    <EditableText 
+                        text={about.title} 
+                        isEditing={isEditing}
+                        isThisFieldEditing={editingFieldId === 'ab-ti'}
+                        onStartEdit={() => setEditingFieldId('ab-ti')}
+                        onEndEdit={() => setEditingFieldId(null)}
+                        onSave={(v) => onUpdate?.({ about: { ...about, title: v } })} 
+                    />
+                </h2>
+                <p className="text-lg text-slate-600 leading-relaxed font-medium">
+                    <EditableText 
+                        text={about.content} 
+                        isEditing={isEditing}
+                        isThisFieldEditing={editingFieldId === 'ab-co'}
+                        onStartEdit={() => setEditingFieldId('ab-co')}
+                        onEndEdit={() => setEditingFieldId(null)}
+                        onSave={(v) => onUpdate?.({ about: { ...about, content: v } })} 
+                        onAiRewrite={(inst) => handleAiRewrite(about.content, inst, (v) => onUpdate?.({ about: { ...about, content: v } }))} 
+                    />
+                </p>
+            </div>
+        </section>
+      </SectionWrapper>
+      
+      <SectionWrapper id="footer" title="Footer" isEditing={isEditing}>
+        <footer className="py-20 border-t border-slate-100 bg-white text-center">
+            <h3 className="text-2xl font-black mb-4">{config.businessName}</h3>
+            <p className="text-slate-400 font-bold text-xs uppercase tracking-widest">
+                <EditableText 
+                    text={footer.tagline} 
+                    isEditing={isEditing}
+                    isThisFieldEditing={editingFieldId === 'foot'}
+                    onStartEdit={() => setEditingFieldId('foot')}
+                    onEndEdit={() => setEditingFieldId(null)}
+                    onSave={(v) => onUpdate?.({ footer: { ...footer, tagline: v } })} 
+                />
+            </p>
+        </footer>
+      </SectionWrapper>
     </div>
   );
+
+  if (isEditing) {
+    return (
+        <div className="flex h-full w-full bg-slate-50 overflow-hidden">
+            <DesignPanel config={config} onUpdate={(c) => onUpdate?.({ config: { ...config, ...c } })} />
+            <div className="flex-1 h-full overflow-y-auto custom-scrollbar relative bg-slate-100/50">
+                <div className="min-h-full p-8 lg:p-12 flex justify-center">
+                    <div className="w-full max-w-[1400px] bg-white shadow-2xl rounded-2xl overflow-hidden ring-1 ring-slate-900/5 origin-top scale-[0.98]">
+                        {renderContent()}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+  }
+
+  return renderContent();
 };
 
 export default Renderer;

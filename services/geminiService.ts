@@ -3,29 +3,6 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { WebsiteData } from "../types";
 
 /**
- * Robust environment variable accessor for API Keys.
- */
-const getApiKey = (): string | undefined => {
-  // @ts-ignore
-  if (typeof import.meta !== 'undefined' && import.meta.env) {
-    // @ts-ignore
-    if (import.meta.env.API_KEY) return import.meta.env.API_KEY;
-    // @ts-ignore
-    if (import.meta.env.VITE_API_KEY) return import.meta.env.VITE_API_KEY;
-    // @ts-ignore
-    if (import.meta.env.NEXT_PUBLIC_API_KEY) return import.meta.env.NEXT_PUBLIC_API_KEY;
-  }
-
-  if (typeof process !== 'undefined' && process.env) {
-    if (process.env.API_KEY) return process.env.API_KEY;
-    if (process.env.VITE_API_KEY) return process.env.VITE_API_KEY;
-    if (process.env.NEXT_PUBLIC_API_KEY) return process.env.NEXT_PUBLIC_API_KEY;
-  }
-  
-  return undefined;
-};
-
-/**
  * Returns a high-quality stock image URL based on the provided keywords.
  */
 export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3" | "16:9" = "16:9"): Promise<string> {
@@ -44,55 +21,52 @@ export async function generateAIImage(prompt: string, aspectRatio: "1:1" | "4:3"
 }
 
 /**
+ * Rewrites a specific piece of text based on a modifier instruction.
+ */
+export async function rewriteContent(currentText: string, instruction: string): Promise<string> {
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  
+  const prompt = `Task: Rewrite the content below.
+  Instruction: "${instruction}"
+  Original: "${currentText}"
+  
+  Strict Output Rules:
+  1. Return ONLY the rewritten text.
+  2. No quotes, no "Here is the text", no explanations.
+  3. Maintain the original language.`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: prompt,
+    });
+    return response.text?.trim() || currentText;
+  } catch (e) {
+    console.error("Rewrite failed", e);
+    return currentText;
+  }
+}
+
+/**
  * Generates the website JSON using the Gemini 3 series models.
  */
 export async function generateWebsite(
   userInput: string,
   modelName: string = "gemini-3-flash-preview"
 ): Promise<WebsiteData> {
-  const activeModel = modelName || 'gemini-3-flash-preview';
-
-  // 1. Try to use the serverless backend first
-  // TIMEOUT STRATEGY: 9000ms. 
-  // Vercel Hobby Functions timeout at 10s. We must fail BEFORE the platform kills us
-  // so we can fallback to client-side generation.
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 9000); 
-
-    const response = await fetch('/api/gemini', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userInput, modelName: activeModel }),
-      signal: controller.signal
-    });
-    
-    clearTimeout(timeoutId);
-    
-    if (response.ok) {
-      return await response.json();
-    }
-  } catch (error) {
-    console.warn("Backend API not reachable or timed out (9s). Falling back to client-side synthesis.");
-  }
-
-  // 2. Fallback to client-side generation
-  const apiKey = getApiKey();
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   
-  if (!apiKey) {
-    throw new Error("API Key missing. Please check your environment configuration (API_KEY).");
-  }
+  const systemInstruction = `You are an elite web designer and copywriter. 
+  Generate a comprehensive, premium landing page JSON for a business. 
+  The response must be strictly valid JSON according to the schema.
+  Include 3 pricing tiers and 4 FAQ items relevant to the business.`;
 
-  const ai = new GoogleGenAI({ apiKey });
-  
-  const systemInstruction = `Generate a comprehensive landing page JSON for a business. 
-  Strictly valid JSON. High-conversion copy. Modern aesthetics.`;
-
-  const prompt = `COMMAND: Generate landing page for: "${userInput}".`;
+  const prompt = `COMMAND: Generate a comprehensive landing page JSON for a brand named or described as: "${userInput}".
+  Use professional hex codes for colors and descriptive keywords for imagery.`;
 
   try {
     const response = await ai.models.generateContent({
-      model: activeModel,
+      model: modelName,
       contents: prompt,
       config: {
         systemInstruction,
@@ -107,9 +81,9 @@ export async function generateWebsite(
                 secondaryColor: { type: Type.STRING },
                 businessName: { type: Type.STRING },
                 logoText: { type: Type.STRING },
-                layoutVariant: { type: Type.STRING, description: "centered, split, minimal, reverse-split, glass-hero" },
-                aesthetic: { type: Type.STRING, description: "glass, bold, soft" },
-                fontFamily: { type: Type.STRING },
+                layoutVariant: { type: Type.STRING, description: "One of: centered, split, minimal, reverse-split, glass-hero" },
+                aesthetic: { type: Type.STRING, description: "One of: glass, bold, soft" },
+                fontFamily: { type: Type.STRING, description: "One of: sans-serif, serif, mono, cursive" },
                 seoDescription: { type: Type.STRING }
               },
               required: ["primaryColor", "businessName", "logoText", "layoutVariant", "aesthetic", "fontFamily"]
@@ -120,7 +94,7 @@ export async function generateWebsite(
                 title: { type: Type.STRING },
                 subtitle: { type: Type.STRING },
                 ctaText: { type: Type.STRING },
-                imageUrl: { type: Type.STRING, description: "3 keywords for image" }
+                imageUrl: { type: Type.STRING, description: "3 keywords for image search" }
               },
               required: ["title", "subtitle", "ctaText", "imageUrl"]
             },
@@ -141,7 +115,31 @@ export async function generateWebsite(
                 properties: {
                   title: { type: Type.STRING },
                   description: { type: Type.STRING },
-                  icon: { type: Type.STRING }
+                  icon: { type: Type.STRING, description: "single emoji" }
+                }
+              }
+            },
+            pricing: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  price: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  features: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  isPopular: { type: Type.BOOLEAN },
+                  cta: { type: Type.STRING }
+                }
+              }
+            },
+            faq: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  question: { type: Type.STRING },
+                  answer: { type: Type.STRING }
                 }
               }
             },
@@ -150,7 +148,7 @@ export async function generateWebsite(
               properties: {
                 title: { type: Type.STRING },
                 content: { type: Type.STRING },
-                imageUrl: { type: Type.STRING }
+                imageUrl: { type: Type.STRING, description: "3 keywords for image search" }
               },
               required: ["title", "content", "imageUrl"]
             },
@@ -200,7 +198,7 @@ export async function generateWebsite(
               }
             }
           },
-          required: ["config", "hero", "navigation", "features", "about", "contact", "footer"]
+          required: ["config", "hero", "navigation", "features", "pricing", "about", "contact", "footer", "analytics"]
         }
       }
     });
