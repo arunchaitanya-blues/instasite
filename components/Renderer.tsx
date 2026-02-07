@@ -321,6 +321,7 @@ const DesignPanel = ({ config, onUpdate }: { config: any, onUpdate: (c: any) => 
 
 const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, onLeadCapture, onAiRewrite }) => {
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
+  const [submissionStatus, setSubmissionStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
 
   const { 
     id,
@@ -352,6 +353,41 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
         callback(newText);
     } catch(e) {
         alert("AI Rewrite failed. Please try again.");
+    }
+  };
+
+  const handleFormSubmit = async (e: React.FormEvent, emailValue: string) => {
+    e.preventDefault();
+    if(isEditing) return; // Don't submit in edit mode
+
+    setSubmissionStatus('sending');
+
+    // 1. Save to database (as before)
+    if(onLeadCapture) onLeadCapture();
+    
+    // 2. Send actual email via API
+    try {
+        const res = await fetch('/api/email', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                to: contact.email, // Send TO the business owner
+                subject: `New Lead for ${config.businessName}`,
+                text: `You have a new subscriber: ${emailValue}`,
+                html: `<p>New subscriber: <strong>${emailValue}</strong></p>`
+            })
+        });
+        
+        if (res.ok) {
+            setSubmissionStatus('success');
+            setTimeout(() => setSubmissionStatus('idle'), 3000);
+        } else {
+            console.warn("Email sending failed, but lead saved.");
+            setSubmissionStatus('success'); // Still show success to user if DB save worked
+        }
+    } catch (err) {
+        console.error("Failed to send email", err);
+        setSubmissionStatus('success');
     }
   };
 
@@ -785,9 +821,14 @@ const Renderer: React.FC<RendererProps> = ({ data, isEditing = false, onUpdate, 
                       <div className="flex flex-col justify-center">
                           <div className={`p-10 ${getAestheticClasses()}`}>
                               <p className="text-slate-900 font-black text-3xl mb-8 tracking-tight">Stay updated.</p>
-                              <form onSubmit={(e) => { e.preventDefault(); if(onLeadCapture) onLeadCapture(); }} className="space-y-4">
-                                  <input type="email" className="w-full bg-white border-slate-200 border-2 rounded-2xl p-5 focus:ring-4 ring-indigo-500/10 outline-none font-bold" placeholder="Your email address..." />
-                                  <button type="submit" className="w-full py-5 text-white rounded-2xl font-black text-xl shadow-xl transition-all active:scale-95" style={{ backgroundColor: config.primaryColor }}>Subscribe</button>
+                              <form onSubmit={(e) => { 
+                                  const emailInput = e.currentTarget.querySelector('input') as HTMLInputElement;
+                                  handleFormSubmit(e, emailInput.value); 
+                              }} className="space-y-4">
+                                  <input required type="email" className="w-full bg-white border-slate-200 border-2 rounded-2xl p-5 focus:ring-4 ring-indigo-500/10 outline-none font-bold" placeholder="Your email address..." />
+                                  <button disabled={submissionStatus === 'sending'} type="submit" className="w-full py-5 text-white rounded-2xl font-black text-xl shadow-xl transition-all active:scale-95 disabled:opacity-50" style={{ backgroundColor: config.primaryColor }}>
+                                      {submissionStatus === 'sending' ? 'Sending...' : submissionStatus === 'success' ? 'Subscribed!' : 'Subscribe'}
+                                  </button>
                               </form>
                           </div>
                       </div>

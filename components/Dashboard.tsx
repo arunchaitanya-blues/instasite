@@ -88,6 +88,14 @@ const Dashboard: React.FC<DashboardProps> = ({ data, leads: initialLeads, onUpda
       check: (val: string) => val.length > 50 
     }
   ];
+  
+  const smtpVars = [
+      { key: 'SMTP_HOST', example: 'smtp.resend.com' },
+      { key: 'SMTP_PORT', example: '587' },
+      { key: 'SMTP_USER', example: 'resend' },
+      { key: 'SMTP_PASS', example: 're_123456789' },
+      { key: 'SMTP_FROM_NAME', example: 'My Brand' },
+  ];
 
   const sqlCode = `-- Paste this in Supabase SQL Editor
 CREATE TABLE IF NOT EXISTS projects (
@@ -181,13 +189,14 @@ CREATE TABLE IF NOT EXISTS leads (
         {activeTab === 'system' && (
           <div className="animate-in slide-in-from-bottom-4 duration-500 max-w-5xl">
             <h2 className="text-4xl font-black mb-4 tracking-tight">Cloud Infrastructure</h2>
-            <p className="text-slate-400 mb-12 font-medium">Follow these steps exactly to link your Supabase project.</p>
+            <p className="text-slate-400 mb-12 font-medium">Configure database connection and email delivery services.</p>
 
             <div className="space-y-8">
+              {/* Vercel Env Vars */}
               <div className="bg-white/5 p-10 rounded-[3rem] border border-white/10">
                 <div className="flex items-center gap-6 mb-10">
                   <div className="w-12 h-12 rounded-2xl bg-white text-black flex items-center justify-center font-black text-xl">1</div>
-                  <h3 className="text-xl font-black">Vercel / Local Environment Variables</h3>
+                  <h3 className="text-xl font-black">Environment Variables</h3>
                 </div>
                 
                 <div className="overflow-x-auto">
@@ -196,7 +205,6 @@ CREATE TABLE IF NOT EXISTS leads (
                       <tr className="border-b border-white/5">
                         <th className="pb-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">Variable Name</th>
                         <th className="pb-4 text-[10px] font-black text-slate-500 uppercase tracking-widest">Expected Value Format</th>
-                        <th className="pb-4">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
@@ -206,37 +214,66 @@ CREATE TABLE IF NOT EXISTS leads (
                             <code className="bg-indigo-500/10 text-indigo-400 px-3 py-1 rounded-lg text-sm font-bold">{env.key}</code>
                           </td>
                           <td className="py-6 text-xs text-slate-400">
-                            <span className="block mb-1 font-bold text-slate-300">{env.description}</span>
                             <span className="opacity-50 italic">Example: {env.example}</span>
-                          </td>
-                          <td className="py-6">
-                            <div className="flex items-center gap-2">
-                               <div className={`w-2 h-2 rounded-full ${hasSupabase ? 'bg-emerald-500' : 'bg-slate-600'}`}></div>
-                               <span className="text-[10px] font-black uppercase tracking-widest opacity-60">
-                                 {hasSupabase ? 'Active' : 'Offline'}
-                               </span>
-                            </div>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-
-                <div className="mt-8 p-6 bg-amber-500/10 border border-amber-500/20 rounded-2xl">
-                   <p className="text-xs text-amber-500 font-bold leading-relaxed">
-                     <span className="font-black uppercase tracking-widest mr-2">⚠️ Pro Tip:</span>
-                     Ensure the <strong>Name</strong> field in Vercel contains ONLY the letters and underscores. Don't paste the URL into the Name field.
-                   </p>
-                </div>
               </div>
 
+              {/* SMTP Setup Guide */}
+              <div className="bg-white/5 p-10 rounded-[3rem] border border-white/10 border-indigo-500/20 shadow-lg shadow-indigo-900/10">
+                 <div className="flex items-center justify-between mb-8">
+                    <div className="flex items-center gap-6">
+                        <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl">2</div>
+                        <div>
+                            <h3 className="text-xl font-black">SMTP Email Configuration</h3>
+                            <p className="text-slate-400 text-xs mt-1">Required to fix Supabase email limits & send website leads.</p>
+                        </div>
+                    </div>
+                    <span className="px-4 py-2 bg-indigo-500/10 text-indigo-400 rounded-xl text-xs font-bold uppercase tracking-widest border border-indigo-500/20">Recommended: Resend.com</span>
+                 </div>
+
+                 <div className="grid md:grid-cols-2 gap-8">
+                    <div>
+                        <h4 className="font-bold text-sm mb-4 text-white">A. Fix Login/Auth Limits</h4>
+                        <p className="text-xs text-slate-400 mb-4 leading-relaxed">
+                            Supabase limits free emails. To fix this, you MUST configure Custom SMTP in your Supabase Dashboard.
+                        </p>
+                        <ol className="list-decimal list-inside text-xs text-slate-400 space-y-2 mb-6 ml-2">
+                            <li>Go to <strong>Project Settings > Auth > SMTP Settings</strong></li>
+                            <li>Enable <strong>Custom SMTP</strong></li>
+                            <li>Enter the credentials from your provider (Resend, SendGrid, etc).</li>
+                        </ol>
+                        <a href="https://supabase.com/dashboard/project/_/settings/auth" target="_blank" className="inline-block px-4 py-2 bg-white text-black rounded-xl text-xs font-black uppercase tracking-widest hover:bg-slate-200 transition-colors">
+                            Open Supabase Auth Settings ↗
+                        </a>
+                    </div>
+                    <div className="border-l border-white/5 pl-8">
+                        <h4 className="font-bold text-sm mb-4 text-white">B. Enable Website Forms</h4>
+                        <p className="text-xs text-slate-400 mb-4 leading-relaxed">
+                            To make the generated website's "Contact Us" forms work, add these variables to Vercel:
+                        </p>
+                        <div className="space-y-2">
+                            {smtpVars.map(v => (
+                                <div key={v.key} className="flex justify-between items-center text-xs p-2 bg-black/20 rounded-lg">
+                                    <code className="text-indigo-300 font-bold">{v.key}</code>
+                                    <span className="text-slate-600">{v.example}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                 </div>
+              </div>
+
+              {/* SQL Setup */}
               <div className="bg-white/5 p-10 rounded-[3rem] border border-white/10">
                 <div className="flex items-center gap-6 mb-8">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl">2</div>
-                  <h3 className="text-xl font-black">Supabase SQL Editor</h3>
+                  <div className="w-12 h-12 rounded-2xl bg-slate-700 flex items-center justify-center font-black text-xl">3</div>
+                  <h3 className="text-xl font-black">Database Schema</h3>
                 </div>
-                <p className="text-sm text-slate-400 mb-6 font-medium">Run this script in your Supabase Dashboard to create the necessary tables.</p>
                 <div className="relative">
                   <pre className="bg-black/60 p-8 rounded-3xl font-mono text-[11px] text-indigo-300 overflow-x-auto border border-white/5 leading-relaxed">
                     {sqlCode}
